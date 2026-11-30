@@ -247,3 +247,16 @@ test('compact Jobs & Programs validates one API page and never launches the full
   assert.match(health, /setError\(timedOut \? 'Evaluation request timed out/)
   assert.match(health, /const preview = data\?\.preview \|\| null/)
 })
+
+test('terminal preview is DEV-only, lazy loaded and cannot submit credentials', () => {
+  const state = read('RundeckPerformanceNavigationState.js')
+  const wrapper = read('RundeckMonitoringHistory.jsx')
+  const preview = read('RundeckTerminalPreview.jsx')
+  assert.match(state, /terminalPreviewEnabled = import\.meta\.env\?\.BASE_URL === '\/dev\/'/)
+  assert.match(state, /label:'Reports'[^\n]*\n\s*\.\.\.\(terminalPreviewEnabled/)
+  assert.ok(wrapper.includes("React.lazy(() => import('./RundeckTerminalPreview.jsx'))"))
+  assert.match(preview, /value="admin" readOnly/)
+  assert.match(preview, /type="password"[^\n]*disabled/)
+  assert.match(preview, /type="button" disabled>Unlock Terminal/)
+  assert.doesNotMatch(preview, /fetch\(|WebSocket|onSubmit|onChange/)
+})
