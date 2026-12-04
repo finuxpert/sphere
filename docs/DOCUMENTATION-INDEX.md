@@ -2,6 +2,10 @@
 
 **Index reviewed:** 24 November 2026 (WIB). This index prioritizes the current `rundeck-sphere-dev` source, latest DEV maintenance decision and live deployment safeguards. Dated snapshot/release records remain historical evidence, **not assertions about the active runtime**. Verify deployed DEV web/API SHA separately before claiming a release is running.
 
+## Performance checkpoint — 30 November 2026
+
+- [Infrastructure recovery and SQL performance stabilization](operations/PERFORMANCE_STABILIZATION_20261130.md) — operator evidence, shared DB maintenance incident, measured precompute timings and next steps for Issue #111. Application performance remains open; PROD promotion ON HOLD.
+
 ## Start here
 
 All coding assistants must first read [Repository Instructions](../AGENTS.md).
