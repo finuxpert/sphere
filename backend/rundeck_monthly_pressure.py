@@ -98,7 +98,7 @@ def bucketed_host_trend(samples: list[dict], start: datetime, end: datetime) -> 
     boundaries follow Asia/Jakarta, and each peak retains its source timestamp.
     """
     hours = max(0, (end - start).total_seconds() / 3600)
-    bucket_minutes = 30 if hours <= 24 else 60 if hours <= 168 else 360 if hours <= 744 else 1440
+    bucket_minutes = 5 if hours <= 6 else 15 if hours < 24 else 30 if hours <= 24 else 60 if hours <= 168 else 360 if hours <= 744 else 1440
     timezone_wib = ZoneInfo("Asia/Jakarta")
     buckets: dict[tuple[str, str], dict] = {}
     for row in samples:
@@ -109,7 +109,8 @@ def bucketed_host_trend(samples: list[dict], start: datetime, end: datetime) -> 
         bucket_start = at.replace(
             hour=minute_of_day // 60, minute=minute_of_day % 60,
             second=0, microsecond=0,
-        ).isoformat()
+        )
+        bucket_start = max(bucket_start, start.astimezone(timezone_wib)).isoformat()
         host = str(row["host"])
         item = buckets.setdefault((bucket_start, host), {
             "bucket_start": bucket_start, "host": host,

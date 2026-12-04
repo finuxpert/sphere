@@ -1,5 +1,5 @@
 import React from 'react'
-import { monthOptions, weekOptions, customDateError as validateCustomDate } from './rundeckMonthlyPeriod.js'
+import { monthOptions, weekOptions, customTimeError } from './rundeckMonthlyPeriod.js'
 import { fmt, pct, wpCoreEq, id, hostsFor, pressureHostsFor, when, relatedMonthlyErrorCodes } from './rundeckMonthlyEvidence.js'
 import { buildMonthlyReportArtifact } from './rundeckMonthlyExport.js'
 import MonthlyManagementDashboard from './RundeckMonthlyManagement.jsx'
@@ -21,7 +21,7 @@ const TODAY_WIB=(()=>{
   const get=part=>parts.find(item=>item.type===part)?.value
   return get('year')+'-'+get('month')+'-'+get('day')
 })()
-const customDateError=(start,end)=>validateCustomDate(start,end,TODAY_WIB)
+const customDateError=(start,end,startTime,endTime)=>customTimeError(start,end,startTime,endTime)
 const PRESSURE_FILTERS = [
   ['ALL', 'All observations'], ['CPU', 'CPU Pressure'], ['RAM', 'RAM Pressure'], ['WP', 'Critical WP'],
 ]
@@ -34,6 +34,12 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
   const [customEnd,setCustomEnd]=React.useState(DEFAULT_CUSTOM_END)
   const [draftStart,setDraftStart]=React.useState(DEFAULT_CUSTOM_START)
   const [draftEnd,setDraftEnd]=React.useState(DEFAULT_CUSTOM_END)
+  const [customStartTime,setCustomStartTime]=React.useState('00:00')
+  const [customEndTime,setCustomEndTime]=React.useState('23:59')
+  const [draftStartTime,setDraftStartTime]=React.useState('00:00')
+  const [draftEndTime,setDraftEndTime]=React.useState('23:59')
+  const startTime=reportMode==='custom'?customStartTime:null
+  const endTime=reportMode==='custom'?customEndTime:null
   const month=reportMode==='week'?weekStart.slice(0,7):reportMode==='custom'?customStart.slice(0,7):selectedMonth
   const requestedWeek=reportMode==='week'?weekStart:null
   const requestedStart=reportMode==='custom'?customStart:null
@@ -44,19 +50,19 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     ?new Date(Date.parse(requestedWeek+'T00:00:00Z')+6*86400000).toISOString().slice(0,10)
     :null
   const exportStem=requestedStart
-    ?'SPHERE-Custom-SAP-Performance-Report-'+requestedStart+'-to-'+requestedEnd+'-WIB'
+    ?'SPHERE-Custom-SAP-Performance-Report-'+requestedStart+'-'+startTime.replace(':','')+'-to-'+requestedEnd+'-'+endTime.replace(':','')+'-WIB'
     :requestedWeek
       ?'SPHERE-Weekly-SAP-Performance-Report-'+requestedWeek+'-to-'+weeklyEnd+'-WIB'
       :'SPHERE-Monthly-SAP-Performance-Report-'+month+'-WIB'
   const reportParams=React.useCallback(()=>new URLSearchParams({month,
     ...(requestedWeek?{week_start:requestedWeek}:{}),
-    ...(requestedStart?{start_date:requestedStart,end_date:requestedEnd}:{})}),
-    [month,requestedWeek,requestedStart,requestedEnd])
+    ...(requestedStart?{start_date:requestedStart,end_date:requestedEnd,start_time:startTime,end_time:endTime}:{})}),
+    [month,requestedWeek,requestedStart,requestedEnd,startTime,endTime])
   const matchesScope=React.useCallback(payload=>payload?.month===month && payload?.period===reportMode &&
     (requestedWeek?payload.week_start===requestedWeek:!payload.week_start) &&
-    (requestedStart?payload.start_date===requestedStart&&payload.end_date===requestedEnd:
+    (requestedStart?payload.start_date===requestedStart&&payload.end_date===requestedEnd&&payload.start_time===startTime&&payload.end_time===endTime:
       !payload.start_date&&!payload.end_date),
-    [month,reportMode,requestedWeek,requestedStart,requestedEnd])
+    [month,reportMode,requestedWeek,requestedStart,requestedEnd,startTime,endTime])
   const [evidenceOpen,setEvidenceOpen]=React.useState(false)
   const [pressureMetric,setPressureMetric]=React.useState('cpu')
   const [kind,setKind]=React.useState('ALL')
@@ -187,7 +193,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     const controller=new AbortController()
     const params=new URLSearchParams({
       month,...(requestedWeek?{week_start:requestedWeek}:{}),
-      ...(requestedStart?{start_date:requestedStart,end_date:requestedEnd}:{}),
+      ...(requestedStart?{start_date:requestedStart,end_date:requestedEnd,start_time:startTime,end_time:endTime}:{}),
       type:kind,health,pressure:pressureFilter,flag:signalFilter,q:appliedSearch,
       limit:String(PAGE_SIZE),offset:String(page*PAGE_SIZE),
     })
@@ -235,24 +241,24 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     }
     load().finally(()=>{if(!controller.signal.aborted)setLoading(false)})
     return ()=>{controller.abort();if(retryTimer!==null)window.clearTimeout(retryTimer)}
-  },[month,requestedWeek,requestedStart,requestedEnd,kind,health,pressureFilter,signalFilter,appliedSearch,page,fullEvaluationReady,hostPreviewError,matchesScope,evaluationRetry])
+  },[month,requestedWeek,requestedStart,requestedEnd,startTime,endTime,kind,health,pressureFilter,signalFilter,appliedSearch,page,fullEvaluationReady,hostPreviewError,matchesScope,evaluationRetry])
   const changePeriod=(mode,value)=>{
     pdfGenerationRef.current += 1
     if(mode==='month')setMonth(value)
     if(mode==='week')setWeekStart(value)
-    if(mode==='custom'){setDraftStart(customStart);setDraftEnd(customEnd)}
+    if(mode==='custom'){setDraftStart(customStart);setDraftEnd(customEnd);setDraftStartTime(customStartTime);setDraftEndTime(customEndTime)}
     setReportMode(mode);setEvidenceOpen(false);setPage(0);setKind('ALL');setHealth('REVIEW');setPressureFilter('ALL');setSignalFilter('ALL')
     setSearch('');setAppliedSearch('');setPdfError('')
     if(pdfRef.current)URL.revokeObjectURL(pdfRef.current)
     pdfRef.current='';setPdfUrl('')
   }
   const applyCustom=()=>{
-    if(customDateError(draftStart,draftEnd))return
-    if(draftStart===customStart&&draftEnd===customEnd)return
+    if(customDateError(draftStart,draftEnd,draftStartTime,draftEndTime))return
+    if(draftStart===customStart&&draftEnd===customEnd&&draftStartTime===customStartTime&&draftEndTime===customEndTime)return
     pdfGenerationRef.current+=1
     if(pdfRef.current)URL.revokeObjectURL(pdfRef.current)
     pdfRef.current='';setPdfUrl('');setPdfError('')
-    setEvidenceOpen(false);setPage(0);setCustomStart(draftStart);setCustomEnd(draftEnd)
+    setEvidenceOpen(false);setPage(0);setCustomStart(draftStart);setCustomEnd(draftEnd);setCustomStartTime(draftStartTime);setCustomEndTime(draftEndTime)
   }
   const changeFilter=(setter,value)=>{pdfGenerationRef.current += 1;setter(value);setPage(0)}
   const preview=matchesScope(hostPreview) ? hostPreview : null
@@ -274,7 +280,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
       const params = new URLSearchParams({
         month, type:'ALL', health:'ALL', pressure:'ALL', flag:'ALL',
         ...(requestedWeek?{week_start:requestedWeek}:{}),
-        ...(requestedStart?{start_date:requestedStart,end_date:requestedEnd}:{}),
+        ...(requestedStart?{start_date:requestedStart,end_date:requestedEnd,start_time:startTime,end_time:endTime}:{}),
         q:'', limit:String(PAGE_SIZE), offset:'0',
       })
       const response = await fetch(API+'/evaluation/workloads/monthly?'+params.toString(), {cache:'no-store'})
@@ -305,13 +311,14 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
       setPdfUrl(url)
     }catch(failure){if(generation===pdfGenerationRef.current)setPdfError(failure.message||'PDF could not be generated')}
     finally{pdfInFlightRef.current=false;setPdfBusy(false)}
-  },[data,loading,pdfBusy,month,requestedWeek,requestedStart,requestedEnd,reportParams,matchesScope])
+  },[data,loading,pdfBusy,month,requestedWeek,requestedStart,requestedEnd,startTime,endTime,reportParams,matchesScope])
   return <section className="sphereMonthlyReview is-v2 is-single-page container-fluid px-0" aria-label="SAP Performance Report and Job Impact">
     <RundeckMonthlyReportHeader
       showTitle={showTitle} month={month} requestedWeek={requestedWeek}
       requestedStart={requestedStart} requestedEnd={requestedEnd}
       reportMode={reportMode} weekStart={weekStart} selectedMonth={selectedMonth}
-      draftStart={draftStart} draftEnd={draftEnd}
+      draftStart={draftStart} draftEnd={draftEnd} startTime={startTime} endTime={endTime}
+      draftStartTime={draftStartTime} draftEndTime={draftEndTime} setDraftStartTime={setDraftStartTime} setDraftEndTime={setDraftEndTime}
       setDraftStart={setDraftStart} setDraftEnd={setDraftEnd}
       changePeriod={changePeriod} applyCustom={applyCustom} customDateError={customDateError}
       MONTHS={MONTHS} WEEKS={WEEKS} TODAY_WIB={TODAY_WIB}
@@ -319,8 +326,8 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
       pdfBusy={pdfBusy} pdfUrl={pdfUrl} pdfMode={pdfMode} exportStem={exportStem}
       setEvidenceOpen={setEvidenceOpen} previewPdf={previewPdf}
       loading={loading} preview={preview}/>
-    {reportMode==='custom'&&customDateError(draftStart,draftEnd)&&
-      <small className="sphereMonthlyWarning" role="alert">{customDateError(draftStart,draftEnd)}</small>}
+    {reportMode==='custom'&&customDateError(draftStart,draftEnd,draftStartTime,draftEndTime)&&
+      <small className="sphereMonthlyWarning" role="alert">{customDateError(draftStart,draftEnd,draftStartTime,draftEndTime)}</small>}
     {staleSnapshot&&<p className="sphereMonthlyWarning" role="status">
       Showing last completed snapshot from {new Date(completedData.snapshot.generated_at).toLocaleString('en-GB',{timeZone:'Asia/Jakarta'})} WIB.
       Newer collected data is being prepared. Export is disabled until refreshed.
@@ -340,8 +347,8 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
         onClick={()=>{setError('');setEvaluationRetry(value=>value+1)}}>Retry evaluation</button>
     </div>}
     {(completedData || preview)&&<>
-      <MonthlyManagementDashboard month={month} weekStart={requestedWeek} customStart={requestedStart} customEnd={requestedEnd} full={completedData} preview={preview} storage={storage} storageError={storageError} loading={loading} evaluationError={error}/>
-      {evidenceOpen && <RundeckWorkspaceDrawer title={reportMode==='custom'?'Custom Evidence':reportMode==='week'?'Weekly Evidence':'Monthly Evidence'} subtitle={(requestedStart?requestedStart+' to '+requestedEnd:requestedWeek||month)+' · Jobs, programs, resource pressure and ABAP traces'} size="wide" onClose={()=>setEvidenceOpen(false)}>
+      <MonthlyManagementDashboard month={month} weekStart={requestedWeek} customStart={requestedStart} customEnd={requestedEnd} startTime={startTime} endTime={endTime} full={completedData} preview={preview} storage={storage} storageError={storageError} loading={loading} evaluationError={error}/>
+      {evidenceOpen && <RundeckWorkspaceDrawer title={reportMode==='custom'?'Custom Evidence':reportMode==='week'?'Weekly Evidence':'Monthly Evidence'} subtitle={(requestedStart?requestedStart+' '+startTime+' to '+requestedEnd+' '+endTime:requestedWeek||month)+' · Jobs, programs, resource pressure and ABAP traces'} size="wide" onClose={()=>setEvidenceOpen(false)}>
       <div className="sphereMonthlyReview is-v2 is-evidence-modal">
       {reportMode==='month' && <div className="sphereMonthlyTechnicalAction"><button type="button" disabled={pdfBusy || !completedData || staleSnapshot}
         onClick={()=>previewPdf('technical')}>Generate Technical PDF</button></div>}

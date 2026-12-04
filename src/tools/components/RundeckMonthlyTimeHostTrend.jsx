@@ -4,8 +4,8 @@ import { hostLabel, when, pct } from './rundeckMonthlyEvidence.js'
 
 const CHART_COLORS = ['#3dd6dc', '#839af4', '#af90e7', '#e7a364', '#7ac59c']
 
-export default function TimeHostTrend({rows=[],bucketMinutes,month,weekStart=null,customStart=null,customEnd=null,metric,threshold=null}) {
-  const window=monthlyReportPeriod(month,{weekStart,customStart,customEnd})
+export default function TimeHostTrend({rows=[],bucketMinutes,month,weekStart=null,customStart=null,customEnd=null,startTime=null,endTime=null,metric,threshold=null}) {
+  const window=monthlyReportPeriod(month,{weekStart,customStart,customEnd,startTime,endTime})
   const from=Date.parse(window.startUtc), to=Date.parse(window.exclusiveEndUtc)
   const intervalMs=Number(bucketMinutes)*60000
   const validWindow=Number.isFinite(from)&&Number.isFinite(to)&&to>from&&intervalMs>0

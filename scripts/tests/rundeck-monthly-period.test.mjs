@@ -53,3 +53,12 @@ test('monthly UI keeps the existing closed-over WIB date and all period inputs',
   assert.match(ui, /customDayCount\(customStart,customEnd\)/)
   assert.match(ui, /max=\{TODAY_WIB\}/)
 })
+
+// Exact timestamp bounds retain the existing calendar contract for date-only reports.
+test('custom report timestamps use WIB and exclusive end', async () => {
+  const {monthlyReportPeriod,customTimeError}=await import('../../src/tools/components/rundeckMonthlyPeriod.js')
+  const p=monthlyReportPeriod('2026-01',{customStart:'2026-01-31',customEnd:'2026-02-01',startTime:'23:30',endTime:'01:00'})
+  assert.equal(p.startUtc,'2026-01-31T16:30:00.000Z')
+  assert.equal(p.exclusiveEndUtc,'2026-01-31T18:00:00.000Z')
+  assert.equal(customTimeError('2026-01-31','2026-01-31','09:00','05:00',new Date('2026-02-02T00:00:00Z')),'End time must follow start time')
+})

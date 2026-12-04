@@ -72,7 +72,7 @@ export function monthlyEnterpriseReportModel(month,data) {
       throw Error('Invalid weekly reporting period')
     }
   }
-  const period=monthlyReportPeriod(month,{weekStart,customStart,customEnd})
+  const period=monthlyReportPeriod(month,{weekStart,customStart,customEnd,startTime:data.start_time??null,endTime:data.end_time??null})
   const pressure=data.monthly_pressure
   const quality=data.quality
   const summary=data.summary||{}
@@ -80,7 +80,9 @@ export function monthlyEnterpriseReportModel(month,data) {
       (weekStart ? data.monthly_storage?.week_start!==weekStart :
         Boolean(data.monthly_storage?.week_start)) ||
       (customStart ? data.monthly_storage?.start_date!==customStart ||
-        data.monthly_storage?.end_date!==customEnd :
+        data.monthly_storage?.end_date!==customEnd ||
+         (data.monthly_storage?.start_time??null)!==(data.start_time??null) ||
+         (data.monthly_storage?.end_time??null)!==(data.end_time??null) :
         Boolean(data.monthly_storage?.start_date||data.monthly_storage?.end_date))) {
     throw Error('Period-scoped infrastructure storage evidence is required')
   }
@@ -285,7 +287,7 @@ export async function buildManagementMonthlyPdf({month,data,returnInstance=false
   const readableDate=date=>new Intl.DateTimeFormat('en-GB',{
     timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',
   }).format(new Date(date+'T00:00:00Z'))
-  const periodLabel=m.customStart||m.weekStart
+  const periodLabel=m.period.label.includes(':00') || /\d{2}:\d{2}/.test(m.period.label) ? m.period.label : m.customStart||m.weekStart
     ? 'Period: '+readableDate(m.dates[0])+' - '+readableDate(m.dates[m.dates.length-1])+' (WIB)'
     : m.period.label
   // Period bounds are calendar dates in Asia/Jakarta (exclusive UTC end in the model).
