@@ -5,14 +5,15 @@ import React from 'react'
 import { monthlyReportPeriod } from './rundeckMonthlyPeriod.js'
 
 export default function RundeckMonthlyReportHeader({
-  showTitle, month, requestedWeek, requestedStart, requestedEnd,
+  showTitle, month, requestedWeek, requestedStart, requestedEnd, startTime=null,endTime=null,
+  draftStartTime,draftEndTime,setDraftStartTime,setDraftEndTime,
   reportMode, weekStart, selectedMonth, draftStart, draftEnd, setDraftStart,
   setDraftEnd, changePeriod, applyCustom, customDateError, MONTHS, WEEKS,
   TODAY_WIB, completedData, staleSnapshot, pdfBusy, pdfUrl, pdfMode,
   exportStem, setEvidenceOpen, previewPdf, loading, preview,
 }) {
   return <div className="sphereMonthlyHead">
-      {showTitle && <div className="sphereMonthlyReportTitle"><strong>SAP Performance Report</strong><small>{monthlyReportPeriod(month,{weekStart:requestedWeek,customStart:requestedStart,customEnd:requestedEnd}).label}</small></div>}
+      {showTitle && <div className="sphereMonthlyReportTitle"><strong>SAP Performance Report</strong><small>{monthlyReportPeriod(month,{weekStart:requestedWeek,customStart:requestedStart,customEnd:requestedEnd,startTime,endTime}).label}</small></div>}
       <div className="sphereMonthlyHeaderControls">
       <div className="sphereMonthlyPicker d-flex align-items-end gap-2">
         <div><label htmlFor="sphere-period-mode">Report period</label>
@@ -27,8 +28,14 @@ export default function RundeckMonthlyReportHeader({
           <div><label htmlFor="sphere-custom-end">End date (WIB)</label>
             <input className="form-control form-control-sm" type="date" id="sphere-custom-end"
               min={draftStart} max={TODAY_WIB} value={draftEnd} onChange={event=>setDraftEnd(event.target.value)}/></div>
+          <div><label htmlFor="sphere-custom-start-time">Start time (WIB)</label>
+            <input className="form-control form-control-sm" type="time" id="sphere-custom-start-time"
+              value={draftStartTime} onChange={event=>setDraftStartTime(event.target.value)}/></div>
+          <div><label htmlFor="sphere-custom-end-time">End time (WIB)</label>
+            <input className="form-control form-control-sm" type="time" id="sphere-custom-end-time"
+              value={draftEndTime} onChange={event=>setDraftEndTime(event.target.value)}/></div>
           <button type="button" className="btn btn-sm btn-outline-info"
-            disabled={Boolean(customDateError(draftStart,draftEnd))}
+            disabled={Boolean(customDateError(draftStart,draftEnd,draftStartTime,draftEndTime))}
             onClick={applyCustom}>Apply</button>
         </> : reportMode==='week' ? <div><label htmlFor="sphere-week-choice">Reporting week (WIB)</label>
           <select className="form-select form-select-sm" id="sphere-week-choice" value={weekStart}

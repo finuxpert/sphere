@@ -54,7 +54,7 @@ def calendar_week_bounds(week_start: str, now: datetime | None = None) -> tuple[
     )
 
 
-def calendar_custom_bounds(start_date: str, end_date: str, now: datetime | None = None) -> tuple[datetime, datetime, datetime]:
+def calendar_custom_bounds(start_date: str, end_date: str, now: datetime | None = None, *, start_time: str | None = None, end_time: str | None = None) -> tuple[datetime, datetime, datetime]:
     """Inclusive WIB calendar dates; 1-31 days, future/invalid dates rejected."""
     from re import fullmatch
     for label, date_string in (("start_date", start_date), ("end_date", end_date)):
@@ -74,6 +74,19 @@ def calendar_custom_bounds(start_date: str, end_date: str, now: datetime | None 
     now_local = (now or datetime.now(timezone.utc)).astimezone(wib)
     if start_local > now_local or last.replace(tzinfo=wib) > now_local:
         raise ValueError("Future reporting dates are unavailable")
+    if start_time is not None or end_time is not None:
+        for value in (start_time, end_time):
+            if not fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", str(value or "")):
+                raise ValueError("Custom times must be paired in HH:MM format")
+        start_local = datetime.fromisoformat(f"{start_date}T{start_time}").replace(tzinfo=wib)
+        end_local = datetime.fromisoformat(f"{end_date}T{end_time}").replace(tzinfo=wib)
+        if end_local <= start_local:
+            raise ValueError("End time must follow start time")
+        if end_local > now_local:
+            raise ValueError("Future reporting times are unavailable")
+        previous = start_local - (end_local - start_local)
+        return (start_local.astimezone(timezone.utc), end_local.astimezone(timezone.utc),
+                previous.astimezone(timezone.utc))
     return (
         start_local.astimezone(timezone.utc),
         min(end_local, now_local).astimezone(timezone.utc),

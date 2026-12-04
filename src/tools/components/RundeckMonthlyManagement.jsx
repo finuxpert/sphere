@@ -104,16 +104,17 @@ function MonthlyRanking({ title, rows=[], metric, loading=false, error='' }) {
     </div>
   </section>
 }
-export default function MonthlyManagementDashboard({month,weekStart=null,customStart=null,customEnd=null,full,preview,storage,storageError='',loading=false,evaluationError=''}) {
+export default function MonthlyManagementDashboard({month,weekStart=null,customStart=null,customEnd=null,startTime=null,endTime=null,full,preview,storage,storageError='',loading=false,evaluationError=''}) {
   const data=full||preview
   const pressure=data?.monthly_pressure||{}
-  const reportWindow=monthlyReportPeriod(month,{weekStart,customStart,customEnd})
+  const reportWindow=monthlyReportPeriod(month,{weekStart,customStart,customEnd,startTime,endTime})
   const model=full && Array.isArray(full.monthly_top_wp_cpu) &&
     Array.isArray(full.monthly_top_wp_pss) && storage?.month===month &&
     (weekStart ? storage?.week_start===weekStart : !storage?.week_start) &&
     (weekStart ? full.week_start===weekStart : !full.week_start) &&
     (customStart ? storage?.start_date===customStart && storage?.end_date===customEnd &&
-      full.start_date===customStart && full.end_date===customEnd :
+      full.start_date===customStart && full.end_date===customEnd && (full.start_time??null)===startTime && (full.end_time??null)===endTime &&
+       (storage.start_time??null)===startTime && (storage.end_time??null)===endTime :
       !storage?.start_date && !full?.start_date)
     ? monthlyEnterpriseReportModel(month,{...full,monthly_storage:storage}) : null
   const hosts=Array.from({length:5},(_,i)=>{
@@ -199,7 +200,7 @@ export default function MonthlyManagementDashboard({month,weekStart=null,customS
         {MONTHLY_STORAGE_ROWS.map(name=>{
           const row=storage?.month===month &&
             (weekStart?storage?.week_start===weekStart:!storage?.week_start) &&
-            (customStart?storage?.start_date===customStart&&storage?.end_date===customEnd:!storage?.start_date)
+            (customStart?storage?.start_date===customStart&&storage?.end_date===customEnd&&(storage.start_time??null)===startTime&&(storage.end_time??null)===endTime:!storage?.start_date)
             ?storage.items?.find(r=>r.category===name):null
           const snapshot=Date.parse(row?.sample_at||'')
           const present=row?.status==='COLLECTED' && Number.isFinite(snapshot) &&

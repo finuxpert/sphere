@@ -186,7 +186,7 @@ test('report export UI describes two-step generation and period-scoped filenames
   assert.match(ui,/Download \{pdfMode==='png'/)
   assert.match(ui,/const weeklyEnd=requestedWeek/)
   assert.match(ui,/requestedWeek\+'-to-'\+weeklyEnd\+'-WIB'/)
-  assert.match(ui,/requestedStart\+'-to-'\+requestedEnd\+'-WIB'/)
+  assert.match(ui,/requestedStart\+'-'\+startTime\.replace\(':',''\)\+'-to-'\+requestedEnd\+'-'\+endTime\.replace\(':',''\)\+'-WIB'/)
   assert.match(ui,/Top 5 Workloads — Peak PSS/)
   assert.match(ui,/Peak WP CPU in logical CPU core-equivalents/)
 })

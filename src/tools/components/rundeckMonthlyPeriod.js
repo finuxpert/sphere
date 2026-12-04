@@ -51,7 +51,7 @@ export const customDayCount=(start,end)=>Math.round((Date.parse(end+'T00:00:00Z'
 
 
 /** Exact WIB calendar window. The end instant is exclusive. */
-export function monthlyReportPeriod(month, {weekStart=null,customStart=null,customEnd=null}={}) {
+export function monthlyReportPeriod(month, {weekStart=null,customStart=null,customEnd=null,startTime=null,endTime=null}={}) {
   if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(String(month)))throw Error('Invalid monthly reporting period')
   const [year,mon]=month.split('-').map(Number)
   const validDay=day=>/^20\d{2}-\d{2}-\d{2}$/.test(String(day||'')) &&
@@ -71,6 +71,15 @@ export function monthlyReportPeriod(month, {weekStart=null,customStart=null,cust
   const label=sameMonth?start.slice(-2)+'–'+fmt(end):fmt(start)+' – '+fmt(end)
   // 00:00 WIB corresponds to 17:00 UTC on the preceding date.
   const toUTC=day=>new Date(Date.parse(day+'T00:00:00Z')-7*3600000).toISOString()
+  if(startTime!==null || endTime!==null){
+    const error=customTimeError(start,end,startTime,endTime)
+    if(error)throw Error(error)
+    const startUtc=new Date(start+'T'+startTime+':00+07:00').toISOString()
+    const exclusiveEndUtc=new Date(end+'T'+endTime+':00+07:00').toISOString()
+    return {start,end,exclusiveEnd:end,startUtc,exclusiveEndUtc,
+      label:'Period: '+start+' '+startTime+' – '+end+' '+endTime+' (WIB)',
+      days:(Date.parse(exclusiveEndUtc)-Date.parse(startUtc))/86400000}
+  }
   return {
     start,end,exclusiveEnd:ending,startUtc:toUTC(start),exclusiveEndUtc:toUTC(ending),
     label:'Period: '+label+' (WIB)',days:Math.round((Date.parse(end)-Date.parse(start))/86400000)+1,
@@ -88,4 +97,17 @@ export function reportPeakEvidenceWib(timestamp) {
     hour:'2-digit',minute:'2-digit',hour12:false,hourCycle:'h23',
   }).format(instant)
   return displayed+' WIB'
+}
+
+export function customTimeError(start,end,startTime,endTime,now=new Date()){
+  const validTime=value=>/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(value||''))
+  if(!validTime(startTime)||!validTime(endTime))return 'Select start and end times (WIB)'
+  const todayWib=new Date(now.getTime()+7*3600000).toISOString().slice(0,10)
+  const dateError=customDateError(start,end,todayWib)
+  if(dateError)return dateError
+  const first=Date.parse(start+'T'+startTime+':00+07:00')
+  const last=Date.parse(end+'T'+endTime+':00+07:00')
+  if(last<=first)return 'End time must follow start time'
+  if(last>now.getTime())return 'Future reporting times are unavailable'
+  return ''
 }
