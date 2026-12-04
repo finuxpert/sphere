@@ -232,8 +232,10 @@ test('Overview keeps current workloads while collection history opens on demand'
 
 test('DEV navigation and collector history stay available without duplicate top tabs', () => {
  const view=read('RundeckMonitoringHistory.jsx'),s=read('RundeckPerformanceNavigationState.js'),d=read('RundeckDataCollection.jsx')
- const primary=s.split('export const PRIMARY_PERFORMANCE_VIEWS = [')[1].split(']')[0]
- assert.equal((primary.match(/id:'/g)||[]).length,2)
+ const primary=s.split('export const PRIMARY_PERFORMANCE_VIEWS = [')[1]
+ const required=primary.split('...(terminalPreviewEnabled')[0]
+ assert.equal((required.match(/id:'/g)||[]).length,2)
+ assert.match(primary,/\.\.\.\(terminalPreviewEnabled \? \[\{ id:'terminal'/)
  assert.doesNotMatch(view,/className="sphereMonitoringTabs"/)
  assert.match(view,/activeOverlay\?\.type === 'collection-history'/)
  assert.match(view,/collectionHistory\.slice\(0,80\)/)
