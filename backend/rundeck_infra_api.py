@@ -307,7 +307,7 @@ def _storage_explicit_available_bytes(row):
     return None
 
 
-def monthly_storage_evidence(month: str, conn, mapping: dict, week_start: str | None = None, start_date: str | None = None, end_date: str | None = None):
+def monthly_storage_evidence(month: str, conn, mapping: dict, week_start: str | None = None, start_date: str | None = None, end_date: str | None = None, start_time: str | None = None, end_time: str | None = None):
     """Report only independently verified, month-scoped infrastructure samples.
 
     Preserve the difference between absent mapping, no historical samples, a
@@ -321,13 +321,15 @@ def monthly_storage_evidence(month: str, conn, mapping: dict, week_start: str | 
     wib = ZoneInfo("Asia/Jakarta")
     start = datetime(year, mon, 1, tzinfo=wib).astimezone(timezone.utc)
     end = datetime(year + (mon == 12), mon % 12 + 1, 1, tzinfo=wib).astimezone(timezone.utc)
+    if (start_time is not None or end_time is not None) and not (start_date and end_date):
+        raise ValueError("Custom times require custom dates")
     if bool(start_date) != bool(end_date) or (week_start and start_date):
         raise ValueError("Custom dates must be paired and cannot be combined with week_start")
     if start_date:
         from backend.rundeck_evaluation import calendar_custom_bounds
         if not start_date.startswith(month + "-"):
             raise ValueError("Selected month must match custom range start")
-        start, end, _previous_start = calendar_custom_bounds(start_date, end_date)
+        start, end, _previous_start = calendar_custom_bounds(start_date, end_date, **({"start_time": start_time, "end_time": end_time} if start_time is not None or end_time is not None else {}))
     elif week_start:
         from backend.rundeck_evaluation import calendar_week_bounds
         if not week_start.startswith(month + "-"):
@@ -408,6 +410,7 @@ def monthly_storage_evidence(month: str, conn, mapping: dict, week_start: str | 
         "month": month,
         "week_start": week_start,
         "start_date": start_date, "end_date": end_date,
+        "start_time": start_time, "end_time": end_time,
         "period": "custom" if start_date else "week" if week_start else "month",
         "timezone": "Asia/Jakarta",
         "source": "rundeck_infra_filesystems",
@@ -423,10 +426,12 @@ def monthly_storage(month: str = Query(..., pattern=r"^20\d{2}-(0[1-9]|1[0-2])$"
     week_start: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
     start_date: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
     end_date: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
+    start_time: str | None = Query(None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$"),
+    end_time: str | None = Query(None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$"),
 ):
     engine = _engine()
     try:
         with engine.connect() as conn:
-            return monthly_storage_evidence(month, conn, _monthly_storage_mapping(), week_start=week_start, start_date=start_date, end_date=end_date)
+            return monthly_storage_evidence(month, conn, _monthly_storage_mapping(), week_start=week_start, start_date=start_date, end_date=end_date, **({"start_time": start_time, "end_time": end_time} if start_time is not None or end_time is not None else {}))
     except ValueError as error:
         raise HTTPException(422, str(error)) from error

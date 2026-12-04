@@ -52,5 +52,17 @@ class ReportPeriodBoundaryTests(unittest.TestCase):
             periods.calendar_custom_bounds("2026-11-24", "2026-11-24", now)
 
 
+    def test_custom_times_use_exact_wib_and_equal_previous_window(self):
+        now = datetime(2026, 12, 4, 12, tzinfo=WIB)
+        start, end, previous = periods.calendar_custom_bounds(
+            "2026-12-03", "2026-12-04", now, start_time="23:30", end_time="01:00")
+        self.assertEqual(start, datetime(2026, 12, 3, 16, 30, tzinfo=timezone.utc))
+        self.assertEqual(end, datetime(2026, 12, 3, 18, tzinfo=timezone.utc))
+        self.assertEqual(start - previous, end - start)
+        for first, last in [("09:00", "05:00"), ("25:00", "09:00"), ("09:00", None)]:
+            with self.assertRaises(ValueError):
+                periods.calendar_custom_bounds("2026-12-03", "2026-12-03", now,
+                                               start_time=first, end_time=last)
+
 if __name__ == "__main__":
     unittest.main()
