@@ -59,6 +59,7 @@ const RundeckReviewQuickAnalysis = React.lazy(() => import('./RundeckReviewQuick
 const RundeckInfrastructure = React.lazy(() => import('./RundeckInfrastructure.jsx'))
 const RundeckUnifiedAppAnalysis = React.lazy(() => import('./RundeckUnifiedAppAnalysis.jsx'))
 const RundeckMonthlyReview = React.lazy(() => import('./RundeckMonthlyReview.jsx'))
+const RundeckTerminalPreview = React.lazy(() => import('./RundeckTerminalPreview.jsx'))
 
 const metricLabelForTrend = (metric, fallback = 'Metric') => {
   if (metric === 'cpu') return 'CPU'
@@ -174,9 +175,14 @@ export default function RundeckMonitoringHistory(props) {
     infrastructure: ['System Health', 'Server measurements'],
     'system-data': ['Data Collection', 'Automatic collection, uploads and history'],
     'monthly-review': ['Reports', 'Monthly Review'],
+    terminal: ['Terminal Console', 'Restricted administrative access'],
   }
   const currentPage = pageNames[activeView]
-  const inlinePage = activeView === 'jobs'
+  const inlinePage = activeView === 'terminal'
+    ? <React.Suspense fallback={<div className="rundeckAnalysisLoading">Loading terminal preview…</div>}>
+        <RundeckTerminalPreview />
+      </React.Suspense>
+    : activeView === 'jobs'
     ? <RundeckJobsProgramsWorkspace initialMode="live" initialHealth="REVIEW" showHealth={false} standalone
         refreshToken={refreshToken} performanceVerified={props.sourceQuality?.performanceValid === true && !props.sourceQuality?.collectorBad}
         currentContent={currentWorkloadContent} reviewContent={performanceReviewContent}

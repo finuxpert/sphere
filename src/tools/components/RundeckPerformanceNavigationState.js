@@ -1,3 +1,5 @@
+const terminalPreviewEnabled = import.meta.env?.BASE_URL === '/dev/'
+
 export const PERFORMANCE_VIEWS = [
   { id: 'performance', label: 'Performance', icon: 'activity', group: 'Monitoring' },
   { id: 'jobs', label: 'Jobs & Programs', icon: 'workload', group: 'Operational Checks' },
@@ -6,6 +8,7 @@ export const PERFORMANCE_VIEWS = [
   { id: 'infrastructure', label: 'Infrastructure', icon: 'server' },
   { id: 'system-data', label: 'Data Collection', icon: 'database' },
   { id: 'monthly-review', label: 'Monthly Review', icon: 'history' },
+  ...(terminalPreviewEnabled ? [{ id: 'terminal', label: 'Terminal Console', icon: 'server' }] : []),
 ]
 
 export function performanceViewFromHash() {
@@ -21,4 +24,5 @@ export function performanceViewFromHash() {
 export const PRIMARY_PERFORMANCE_VIEWS = [
   { id:'performance', label:'Monitoring', icon:'activity' },
   { id:'monthly-review', label:'Reports', icon:'history' },
+  ...(terminalPreviewEnabled ? [{ id:'terminal', label:'Terminal Console', icon:'server' }] : []),
 ]

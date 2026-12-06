@@ -232,8 +232,10 @@ test('Overview keeps current workloads while collection history opens on demand'
 
 test('DEV navigation and collector history stay available without duplicate top tabs', () => {
  const view=read('RundeckMonitoringHistory.jsx'),s=read('RundeckPerformanceNavigationState.js'),d=read('RundeckDataCollection.jsx')
- const primary=s.split('export const PRIMARY_PERFORMANCE_VIEWS = [')[1].split(']')[0]
- assert.equal((primary.match(/id:'/g)||[]).length,2)
+ const primary=s.split('export const PRIMARY_PERFORMANCE_VIEWS = [')[1]
+ const required=primary.split('...(terminalPreviewEnabled')[0]
+ assert.equal((required.match(/id:'/g)||[]).length,2)
+ assert.match(primary,/\.\.\.\(terminalPreviewEnabled \? \[\{ id:'terminal'/)
  assert.doesNotMatch(view,/className="sphereMonitoringTabs"/)
  assert.match(view,/activeOverlay\?\.type === 'collection-history'/)
  assert.match(view,/collectionHistory\.slice\(0,80\)/)
@@ -246,4 +248,17 @@ test('compact Jobs & Programs validates one API page and never launches the full
   assert.match(health, /readVerifiedPopulation\(controller\.signal, compactSummary\)/)
   assert.match(health, /setError\(timedOut \? 'Evaluation request timed out/)
   assert.match(health, /const preview = data\?\.preview \|\| null/)
+})
+
+test('terminal preview is DEV-only, lazy loaded and cannot submit credentials', () => {
+  const state = read('RundeckPerformanceNavigationState.js')
+  const wrapper = read('RundeckMonitoringHistory.jsx')
+  const preview = read('RundeckTerminalPreview.jsx')
+  assert.match(state, /terminalPreviewEnabled = import\.meta\.env\?\.BASE_URL === '\/dev\/'/)
+  assert.match(state, /label:'Reports'[^\n]*\n\s*\.\.\.\(terminalPreviewEnabled/)
+  assert.ok(wrapper.includes("React.lazy(() => import('./RundeckTerminalPreview.jsx'))"))
+  assert.match(preview, /value="admin" readOnly/)
+  assert.match(preview, /type="password"[^\n]*disabled/)
+  assert.match(preview, /type="button" disabled>Unlock Terminal/)
+  assert.doesNotMatch(preview, /fetch\(|WebSocket|onSubmit|onChange/)
 })
