@@ -75,3 +75,17 @@
 .sphereTokenProgress.is-danger{accent-color:var(--sphere-danger,#db7d86)}
 .sphereTokenRemaining{margin-top:10px;font-size:18px;font-variant-numeric:tabular-nums}
 .spherePerformanceSidebar.is-collapsed .sphereSidebarTokenValidity{display:none}
+
+/* Compact absolute-day bar chart (independent of issue date). */
+.spherePerformanceSidebar .sphereTokenChartLabel{display:flex;align-items:baseline;justify-content:space-between;gap:4px;font-size:10px;line-height:1.35}
+.spherePerformanceSidebar .sphereTokenChartLabel>span{color:var(--sphere-text-secondary,#a9b5bb);white-space:nowrap}
+.spherePerformanceSidebar .sphereTokenChartLabel>strong{font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.spherePerformanceSidebar .sphereTokenChartLabel .is-valid{color:var(--sphere-success,#60bc91)}
+.spherePerformanceSidebar .sphereTokenChartLabel .is-warning{color:var(--sphere-warning,#d8b35f)}
+.spherePerformanceSidebar .sphereTokenChartLabel .is-danger{color:var(--sphere-danger,#db7d86)}
+.spherePerformanceSidebar .sphereTokenChartLabel .is-unknown{color:var(--sphere-text-muted,#94a0a7)}
+.sphereTokenChartTrack{height:6px;border-radius:3px;background:rgba(126,147,158,.24);overflow:hidden;margin-top:3px}
+.sphereTokenChartBar{display:block;height:100%;border-radius:3px;background:var(--sphere-success,#60bc91)}
+.sphereTokenChartBar.is-warning{background:var(--sphere-warning,#d8b35f)}
+.sphereTokenChartBar.is-danger{background:var(--sphere-danger,#db7d86)}
+.sphereTokenChartAxis{display:flex;justify-content:space-between;color:var(--sphere-text-muted,#94a0a7);font-size:9px;margin-top:5px;font-variant-numeric:tabular-nums}
