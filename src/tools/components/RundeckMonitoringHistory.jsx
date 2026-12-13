@@ -235,6 +235,7 @@ export default function RundeckMonitoringHistory(props) {
     <div className="spherePerformanceShell">
       <RundeckPerformanceNavigation activeView={activeView} onNavigate={(view) => { setActiveView(view); setActiveOverlay(null) }}
         sourceFreshness={props.sourceFreshness}
+        tokenManagement={props.tokenManagement}
         onOpenCollection={() => setActiveOverlay({ type: 'system-data' })} onManualUpload={props.onManualUpload} />
       <div className="spherePerformanceMain">
         

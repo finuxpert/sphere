@@ -769,6 +769,7 @@ export default function RundeckSource({ onCollection }) {
       sourceQuality={quality}
       sourceLoading={initialSourceCheck}
       sourceCollector={platform?.collector || null}
+      tokenManagement={platform?.token_management || null}
       sourceFreshness={{ status: initialSourceCheck ? 'CHECKING' : qualityDisplay,
         performanceAgeMinutes, availabilityAgeMinutes, title: dataAlignmentTitle,
         performanceVerified: quality.performanceValid, availabilityVerified: quality.availabilityValid }}

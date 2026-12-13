@@ -12,7 +12,7 @@ class TokenLifecycleTests(unittest.TestCase):
     def test_observations_never_imply_live_verification(self):
         with tempfile.TemporaryDirectory() as directory:
             snapshot = token_lifecycle(Path(directory), datetime(2026, 10, 11, tzinfo=timezone.utc))
-        self.assertEqual(len(snapshot["items"]), 2)
+        self.assertEqual(len(snapshot["items"]), 3)
         self.assertFalse(snapshot["renewal_enabled"])
         self.assertTrue(snapshot["read_only"])
         self.assertEqual(snapshot["items"][0]["state"], "REPORTED")
@@ -22,7 +22,7 @@ class TokenLifecycleTests(unittest.TestCase):
     def test_expired_observations_are_not_called_active(self):
         with tempfile.TemporaryDirectory() as directory:
             snapshot = token_lifecycle(Path(directory), datetime(2026, 11, 12, tzinfo=timezone.utc))
-        self.assertEqual([item["state"] for item in snapshot["items"]], ["EXPIRED", "EXPIRED"])
+        self.assertEqual([item["state"] for item in snapshot["items"]], ["EXPIRED", "EXPIRED", "UNKNOWN"])
 
     def test_register_never_reflects_secret_fields_or_user_text(self):
         secret = "SECRET_TOKEN_SHOULD_NOT_LEAK_123"
@@ -40,6 +40,21 @@ class TokenLifecycleTests(unittest.TestCase):
         self.assertEqual(snapshot["items"][1]["identity"], "UNVERIFIED")
         self.assertEqual(snapshot["items"][1]["state"], "REPORTED")
         self.assertFalse(snapshot["items"][1]["renewal_allowed"])
+
+    def test_three_credentials_and_reported_validity_duration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "credential-lifecycle.json").write_text(json.dumps({
+                "reader": {"issued_at": "2026-12-01T00:00:00Z", "expires_at": "2026-12-31T00:00:00Z", "deployment_state": "IN_USE"},
+                "runner": {"expires_at": "2026-12-31T00:00:00Z", "deployment_state": "BLOCKED"},
+                "prod_reader": {"expires_at": "2026-12-14T00:00:00Z", "deployment_state": "secret-not-allowed"},
+            }))
+            rows = {item["kind"]: item for item in token_lifecycle(Path(directory), datetime(2026, 12, 14, tzinfo=timezone.utc))["items"]}
+        self.assertEqual(rows["reader"]["seconds_remaining"], 17 * 86400)
+        self.assertEqual(rows["reader"]["validity_seconds"], 30 * 86400)
+        self.assertEqual(rows["runner"]["deployment_state"], "BLOCKED")
+        self.assertEqual(rows["prod_reader"]["deployment_state"], "UNKNOWN")
+        self.assertEqual(rows["prod_reader"]["seconds_remaining"], 0)
+        self.assertFalse(rows["reader"]["live_verified"])
 
     def test_malformed_register_falls_back_without_exception(self):
         with tempfile.TemporaryDirectory() as directory:

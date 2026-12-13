@@ -1,5 +1,6 @@
 import React from 'react'
 import SphereIcon from './SphereIcon.jsx'
+import { tokenValidity, TOKEN_KINDS } from './rundeckTokenValidity.js'
 import './RundeckSystemData.css'
 
 const formatTime=(value)=>{
@@ -30,7 +31,7 @@ export default function RundeckSystemData({history=[],platform=null,platformStat
   const [selected,setSelected]=React.useState(null)
   const rows=showAll?history:history.slice(0,8)
   const tokenStatus=platform?.token_management
-  const tokenRows=tokenStatus?.items?.length?tokenStatus.items:[{kind:'reader',label:'Monitoring Reader',state:'UNKNOWN'},{kind:'runner',label:'Job Runner',state:'UNKNOWN'}]
+  const tokenRows=TOKEN_KINDS.map(({kind,label})=>({...tokenStatus?.items?.find(item=>item.kind===kind),kind,label}))
   return <section className="rundeckSystemData" aria-label="System Data">
     {!hideTabs && <div className="rundeckSystemDataToolbar">
     <div className="rundeckSystemDataTabs" role="tablist" aria-label="System data view">
@@ -77,19 +78,22 @@ export default function RundeckSystemData({history=[],platform=null,platformStat
     </div>}
 
     {tab==='tokens'&&<div className="rundeckSystemDataPane rundeckTokenManagement" aria-label="Rundeck credential expiry">
-      <header><div>{hideTabs && <strong>Token Management</strong>}<small>Rundeck credential expiry · DEV only · WIB</small></div><State value={tokenStatus?.read_only ? "REPORTED" : "UNKNOWN"}/></header>
-      <p className="rundeckTokenNotice">Last reported expiry information — not a live token validity check. Reader and Runner are separate credentials.</p>
+      <header><div>{hideTabs && <strong>Token Management</strong>}<small>Rundeck credential expiry · operator reported · WIB</small></div><State value={tokenStatus?.read_only ? "REPORTED" : "UNKNOWN"}/></header>
+      <p className="rundeckTokenNotice">Last reported expiry information — not a live token validity check. DEV Reader, PROD Reader and DEV Runner are separate credentials.</p>
       <div className="rundeckTokenGrid">
-        {tokenRows.map((item)=><article className="rundeckTokenCard" key={item.kind}>
-          <div className="rundeckTokenCardHead"><div><small>{item.kind==='reader'?'MONITORING / READ ONLY':'JOB OPERATIONS / RUNNER'}</small><strong>{item.label}</strong></div><State value={item.state||'UNKNOWN'}/></div>
+        {tokenRows.map((item)=>{const validity=tokenValidity(item);return <article className="rundeckTokenCard" key={item.kind}>
+          <div className="rundeckTokenCardHead"><div><small>{item.kind==='runner'?'JOB OPERATIONS / RUNNER':'MONITORING / READ ONLY'}</small><strong>{item.label}</strong></div><State value={item.source==='operator-register'?(item.state||'UNKNOWN'):'UNKNOWN'}/></div>
+          <div className={`sphereTokenRemaining is-${validity.tone}`}><strong>{validity.text}</strong>{validity.percent!==null&&<progress aria-label={`${item.label} reported validity remaining`} className={`sphereTokenProgress is-${validity.tone}`} max="100" value={validity.percent}/>}</div>
           <dl>
             <div><dt>Expires (WIB)</dt><dd>{formatTime(item.expires_at)}{item.expires_at?' WIB':''}</dd></div>
-            <div><dt>Time remaining</dt><dd>{Number.isInteger(item.days_remaining)?(item.days_remaining<=0?'Expiry reported as passed':`${item.days_remaining} day(s)`):'Unverified'}</dd></div>
+            <div><dt>Time remaining</dt><dd>{validity.text}</dd></div>
             <div><dt>Identity</dt><dd>{item.identity||'Not verified'}</dd></div>
             <div><dt>Last report</dt><dd>{item.last_reported_at||'Not registered'}</dd></div>
+            <div><dt>Deployment (reported)</dt><dd>{item.deployment_state||'UNKNOWN'}</dd></div>
+            <div><dt>Source</dt><dd>{item.source==='operator-register'?'Operator register':'Unverified / historical'}</dd></div>
           </dl>
           <span className="rundeckTokenRenewNote" title="Rotation requires maintainer authentication, Runner ACL verification, approval, and rollback protection">Renewal by administrator</span>
-        </article>)}
+        </article>})}
       </div>
       <p className="rundeckTokenFootnote">Expiry warnings are reported at 7, 3 and 1 days. Credential rotation requires administrator approval and verification; this page does not accept tokens.</p>
     </div>}
