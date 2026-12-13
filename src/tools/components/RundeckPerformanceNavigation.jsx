@@ -1,6 +1,6 @@
 import React from 'react'
 import SphereIcon from './SphereIcon.jsx'
-import { tokenValidity, TOKEN_KINDS } from './rundeckTokenValidity.js'
+import { tokenRemainingChart } from './rundeckTokenValidity.js'
 import { APP_DISPLAY_VERSION, APP_BUILD_LABEL } from '../../app/version.js'
 import { PRIMARY_PERFORMANCE_VIEWS } from './RundeckPerformanceNavigationState.js'
 
@@ -8,6 +8,7 @@ export default function RundeckPerformanceNavigation({ activeView = 'performance
   // Full labels are the normal desktop experience, compact icons are optional.
   // Old route IDs continue to work even when absent from the primary nav.
   const [collapsed, setCollapsed] = React.useState(false)
+  const tokenChart = tokenRemainingChart(tokenManagement?.items)
   return <nav className={'spherePerformanceSidebar' + (collapsed ? ' is-collapsed' : ' is-expanded') + ' d-flex flex-column nav-pills'}
     aria-label="SPHERE navigation" data-sidebar-state={collapsed ? 'collapsed' : 'expanded'}>
     <div className="spherePerformanceSidebarBrand">
@@ -49,17 +50,18 @@ export default function RundeckPerformanceNavigation({ activeView = 'performance
           <strong>{sourceFreshness?.availabilityAgeMinutes == null ? 'Unknown' : Math.max(0, sourceFreshness.availabilityAgeMinutes) + 'm ago'}</strong>
         </div>
       </section>
-      <section className="sphereSidebarTokenValidity" aria-label="Reported token validity" title="Operator-reported expiry metadata; not live authentication. Open Collector for details.">
+      <section className="sphereSidebarTokenValidity" aria-label="Token validity remaining in days" title="Operator-reported expiry, not live authentication. Bars show absolute days remaining, not percent of token lifetime.">
         <strong className="sphereSidebarInsightHeading">Token Validity</strong>
-        {TOKEN_KINDS.map(({kind,label}) => {
-          const item = tokenManagement?.items?.find(row => row.kind === kind)
-          const validity = tokenValidity(item)
-          return <div className="sphereSidebarTokenRow" key={kind}>
-            <div className="sphereSidebarDataLine"><span>{label}</span><strong className={`sphereTokenValue is-${validity.tone}`}>{validity.text}</strong></div>
-            {validity.percent !== null && <progress aria-label={`${label} reported validity remaining`} max="100" value={validity.percent} className={`sphereTokenProgress is-${validity.tone}`} />}
-          </div>
-        })}
-        <small>Reported expiry · WIB</small>
+        <div className="sphereTokenChart" role="group" aria-label="Remaining days by credential">
+          {tokenChart.rows.map(row => <div className="sphereSidebarTokenRow" key={row.kind}>
+            <div className="sphereTokenChartLabel"><span>{row.label}</span><strong className={'sphereTokenValue is-' + row.tone}>{row.text}</strong></div>
+            {row.days !== null && <div className="sphereTokenChartTrack" role="meter" aria-label={row.label + ' reported days remaining'} aria-valuemin={0} aria-valuemax={tokenChart.maxDays} aria-valuenow={row.days} aria-valuetext={row.text}>
+              <span className={'sphereTokenChartBar is-' + row.tone} style={{width: (row.days / tokenChart.maxDays * 100) + '%'}} />
+            </div>}
+          </div>)}
+          <div className="sphereTokenChartAxis" aria-hidden="true"><span>0</span><span>{tokenChart.maxDays / 2}</span><span>{tokenChart.maxDays}d</span></div>
+        </div>
+        <small>Reported days remaining</small>
       </section>
     </div>
     <div className="sphereSidebarUtilities d-flex flex-column gap-1" role="group" aria-label="Collection tools">

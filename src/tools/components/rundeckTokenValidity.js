@@ -18,3 +18,19 @@ export function tokenValidity(item) {
   const text=seconds===0?'Expired':d>0?`${d}d ${h}h`:h>0?`${h}h ${m}m`:m>0?`${m}m`:'<1m'
   return {text,tone:seconds<=86400?'danger':seconds<=7*86400?'warning':'valid',percent}
 }
+
+/** A common absolute day scale works even when the issue date is unknown. */
+export function tokenRemainingChart(items) {
+  const records=Array.isArray(items)?items:[]
+  const rows=TOKEN_KINDS.map(({kind,label})=>{
+    const item=records.find(row=>row?.kind===kind)
+    const validity=tokenValidity(item)
+    const days=item?.source==='operator-register' &&
+      !['BLOCKED','PENDING'].includes(item.deployment_state) &&
+      Number.isFinite(item.seconds_remaining)
+      ? Math.max(0,item.seconds_remaining)/86400 : null
+    return {kind,label,...validity,days}
+  })
+  const maxDays=Math.max(30,Math.ceil(Math.max(0,...rows.map(row=>row.days??0))/10)*10)
+  return {rows,maxDays}
+}
