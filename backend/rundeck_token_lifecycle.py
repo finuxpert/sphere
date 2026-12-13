@@ -18,6 +18,12 @@ OBSERVATIONS = {
         "role": "sphere_reader",
         "expires_at": "2026-11-09T23:23:13+07:00",
     },
+    "prod_reader": {
+        "label": "SPHERE PROD Reader",
+        "identity": "UNVERIFIED",
+        "role": "UNVERIFIED",
+        "expires_at": None,
+    },
     "runner": {
         "label": "SPHERE DEV Runner (existing credential)",
         "identity": "admin",
@@ -51,14 +57,22 @@ def _observed_record(key: str, record: dict, source: str, now: datetime) -> dict
         state = "DUE_SOON"
     else:
         state = "REPORTED"
+    issued = _expiry(record.get("issued_at")) if source == "operator-register" else None
+    duration = (expiry - issued).total_seconds() if expiry and issued and issued < expiry else None
+    deployment = record.get("deployment_state") if source == "operator-register" else None
+    deployment = deployment if deployment in ("IN_USE", "BLOCKED", "PENDING") else "UNKNOWN"
     return {
         "kind": key,
         "label": OBSERVATIONS[key]["label"] if source == "observation" else
-                 ("Monitoring Reader" if key == "reader" else "Job Runner"),
+                 {"reader": "DEV Reader", "runner": "DEV Runner", "prod_reader": "PROD Reader"}[key],
         "identity": OBSERVATIONS[key]["identity"] if source == "observation" else "UNVERIFIED",
         "role": OBSERVATIONS[key]["role"] if source == "observation" else "UNVERIFIED",
         "expires_at": expiry.isoformat() if expiry else None,
         "days_remaining": days_remaining,
+        "seconds_remaining": max(0, math.floor(delta)) if delta is not None else None,
+        "issued_at": issued.isoformat() if duration else None,
+        "validity_seconds": math.floor(duration) if duration else None,
+        "deployment_state": deployment,
         "state": state,
         "source": source,
         "last_reported_at": OBSERVED_AT if source == "observation" else
@@ -82,7 +96,7 @@ def token_lifecycle(root: Path, now: datetime | None = None) -> dict:
         pass
 
     results = []
-    for key in ("reader", "runner"):
+    for key in ("reader", "runner", "prod_reader"):
         candidate = updates.get(key)
         if isinstance(candidate, dict):
             results.append(_observed_record(key, candidate, "operator-register", now))
