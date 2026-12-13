@@ -83,8 +83,8 @@ else
   grep -q '/dev/assets/' "$STAGED/index.html"
   grep -Rqs "$APP_VERSION" "$STAGED/assets"
   grep -Rqs "${EXPECTED:0:7}" "$STAGED/assets"
-  ln -s "$STAGED" "$WEB_ROOT/.next-$"
-  mv -Tf "$WEB_ROOT/.next-$" "$WEB_CURRENT"
+  ln -s "$STAGED" "$WEB_ROOT/.next-$$"
+  mv -Tf "$WEB_ROOT/.next-$$" "$WEB_CURRENT"
   CUTOVER=1
   echo "UI_ACTIVATION=SWITCHED"
 fi
