@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const root = new URL('../../', import.meta.url)
@@ -126,4 +128,47 @@ test('DEV release synchronizes missing Bootstrap and changed lockfile before QA'
     const check = spawnSync('bash', ['-n', new URL(script,root).pathname], { encoding: 'utf8' })
     assert.equal(check.status, 0, check.stderr || `${script} syntax invalid`)
   }
+})
+
+test('automatic UI-only route classifies against both deployed commits and rejects backend/config/mixed changes', () => {
+  const dir=mkdtempSync(join(tmpdir(),'sphere-release-scope-'))
+  try {
+    const git=(...args)=>{
+      const p=spawnSync('git',['-C',dir,...args],{encoding:'utf8'})
+      assert.equal(p.status,0,p.stderr)
+      return p.stdout.trim()
+    }
+    git('init','-q'); git('config','user.email','qa@example.invalid'); git('config','user.name','QA')
+    const commit=(path,value)=>{
+      mkdirSync(join(dir,path,'..'),{recursive:true})
+      writeFileSync(join(dir,path),value)
+      git('add','--',path);git('commit','-qm',path)
+      return git('rev-parse','HEAD')
+    }
+    const a=commit('backend/api.py','base')
+    const b=commit('src/widgets/chart.jsx','new')
+    const c=commit('scripts/tests/chart.test.mjs','test')
+    const d=commit('backend/api.py','changed')
+    const e=commit('src/widgets/chart.jsx','newer')
+    const f=commit('ops/rundeck/service.conf','changed')
+    const helper=new URL('ops/rundeck/release-dev-scope.sh',root).pathname
+    const scope=(api,web,target)=>spawnSync('bash',['-c','source "$1"; sphere_dev_ui_only "$2" "$3" "$4" "$5"','scope',helper,dir,api,web,target],{encoding:'utf8'}).status
+    assert.equal(scope(a,a,b),0)
+    assert.equal(scope(a,b,c),0)
+    assert.notEqual(scope(a,c,d),0)
+    assert.notEqual(scope(a,d,e),0,'older active API must block cumulative backend drift')
+    assert.notEqual(scope(d,d,f),0)
+    assert.notEqual(scope(f,f,b),0,'non-ancestor baseline')
+    assert.notEqual(scope('unknown',a,b),0)
+    const release=read('ops/rundeck/release-dev-fast.sh')
+    assert.match(release,/RELEASE_MODE=UI_ONLY/)
+    assert.match(release,/RELEASE_MODE=FULL_STACK/)
+    assert.match(release,/SPHERE_DEV_FORCE_FULL/)
+    assert.match(release,/flock -n 9/)
+    const ui=read('ops/rundeck/release-ui-dev.sh')
+    assert.match(ui,/sphere_dev_ui_only/)
+    assert.match(ui,/smoke-network-trends-dev\.sh/)
+    assert.match(ui,/smoke-custom-window-dev\.sh/)
+    assert.match(ui,/UI_ACTIVATION=ALREADY_CURRENT/)
+  } finally {rmSync(dir,{recursive:true,force:true})}
 })

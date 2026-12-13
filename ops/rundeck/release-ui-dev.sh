@@ -9,6 +9,7 @@ PREVIOUS=''
 STAGED=''
 DEV_API_BEFORE=''
 PROD_API_BEFORE=''
+PROD_RUNDECK_BEFORE=''
 PROD_WEB=''
 PROD_HASH=''
 CUTOVER=0
@@ -42,11 +43,19 @@ PREVIOUS="$(readlink -f "$WEB_CURRENT")"
 [[ -d "$PREVIOUS" && "$PREVIOUS" == "$WEB_ROOT/releases/"* ]]
 DEV_API_BEFORE="$(readlink -f /opt/sphere-rundeck-dev/current)"
 PROD_API_BEFORE="$(readlink -f /opt/sphere/current)"
+PROD_RUNDECK_BEFORE="$(readlink -f /opt/sphere-rundeck-prod/current)"
 PROD_WEB="$(readlink -f /var/www/sphere.astraotoparts.co.id/current)"
 [[ -d "$DEV_API_BEFORE" && -d "$PROD_API_BEFORE" && -f "$PROD_WEB/index.html" ]]
 PROD_HASH="$(sha256sum "$PROD_WEB/index.html" | cut -d' ' -f1)"
-STAGED="$WEB_ROOT/releases/$EXPECTED"
-[[ ! -e "$STAGED" ]] || { echo "BLOCKED: release path already exists ($STAGED)" >&2; STAGED=''; exit 2; }
+source "$SOURCE/ops/rundeck/release-dev-scope.sh"
+[[ "$DEV_API_BEFORE" == /opt/sphere-rundeck-dev/releases/* ]] &&
+  sphere_dev_ui_only "$SOURCE" "$(basename "$DEV_API_BEFORE")" "$(basename "$PREVIOUS")" "$EXPECTED" || {
+  echo "BLOCKED: UI-only scope not verified against active API and web" >&2; exit 2;
+}
+TARGET="$WEB_ROOT/releases/$EXPECTED"
+if [[ -e "$TARGET" && "$TARGET" != "$PREVIOUS" ]]; then
+  echo "BLOCKED: release path already exists ($TARGET)" >&2; exit 2
+fi
 
 # Build exact source, fail closed if the on-host frontend QA fails.
 if ! bash ops/rundeck/qa-build-dev.sh "$SOURCE" > /tmp/sphere-ui-dev-release-qa.log 2>&1; then
@@ -62,15 +71,23 @@ grep -Rqs "${EXPECTED:0:7}" dist/assets
 echo "QA_BUILD=PASS APP_VERSION=$APP_VERSION SHA=${EXPECTED:0:8}"
 
 # Atomic static web switch; no application processes or web-server reload.
-install -d -m 0755 "$STAGED"
-cp -a dist/. "$STAGED/"
-[[ -f "$STAGED/index.html" ]]
-grep -q '/dev/assets/' "$STAGED/index.html"
-grep -Rqs "$APP_VERSION" "$STAGED/assets"
-grep -Rqs "${EXPECTED:0:7}" "$STAGED/assets"
-ln -s "$STAGED" "$WEB_ROOT/.next-$$"
-mv -Tf "$WEB_ROOT/.next-$$" "$WEB_CURRENT"
-CUTOVER=1
+STAGED="$TARGET"
+if [[ "$STAGED" == "$PREVIOUS" ]]; then
+  # Never overwrite an immutable active artifact, even after a successful rebuild.
+  diff -qr dist "$STAGED" >/dev/null || { echo "BLOCKED: active artifact differs from QA build" >&2; exit 2; }
+  echo "UI_ACTIVATION=ALREADY_CURRENT"
+else
+  install -d -m 0755 "$STAGED"
+  cp -a dist/. "$STAGED/"
+  [[ -f "$STAGED/index.html" ]]
+  grep -q '/dev/assets/' "$STAGED/index.html"
+  grep -Rqs "$APP_VERSION" "$STAGED/assets"
+  grep -Rqs "${EXPECTED:0:7}" "$STAGED/assets"
+  ln -s "$STAGED" "$WEB_ROOT/.next-$"
+  mv -Tf "$WEB_ROOT/.next-$" "$WEB_CURRENT"
+  CUTOVER=1
+  echo "UI_ACTIVATION=SWITCHED"
+fi
 
 # Validate actual local TLS proxy responses without depending on external DNS.
 SMOKE_HTML="$(mktemp)"
@@ -79,7 +96,7 @@ curl --noproxy '*' --resolve 'sphere.astraotoparts.co.id:443:127.0.0.1' \
   'https://sphere.astraotoparts.co.id/dev/' -o "$SMOKE_HTML"
 cmp -s "$STAGED/index.html" "$SMOKE_HTML"
 curl --noproxy '*' -fsS --max-time 8 'http://127.0.0.1:8091/health' \
-  | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin),dict)'
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,dict) and (d.get("ingestion") or {}).get("status")=="OK" and d.get("rundeck_stale") is False'
 for url in \
   'https://sphere.astraotoparts.co.id/dev/api/collections/latest' \
   'https://sphere.astraotoparts.co.id/api/collections/latest'
@@ -88,9 +105,14 @@ do
     -fsS --connect-timeout 4 --max-time 15 "$url" \
     | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin),dict)'
 done
+# Keep the critical local/public trend and custom-range contracts on the fast path.
+SPHERE_LOCAL_NGINX_SMOKE=1 bash "$SOURCE/ops/rundeck/smoke-network-trends-dev.sh"
+SPHERE_LOCAL_NGINX_SMOKE=1 bash "$SOURCE/ops/rundeck/smoke-custom-window-dev.sh"
+echo "UI_SMOKE=PASS"
 [[ "$(readlink -f "$WEB_CURRENT")" == "$STAGED" ]]
 [[ "$(readlink -f /opt/sphere-rundeck-dev/current)" == "$DEV_API_BEFORE" ]]
 [[ "$(readlink -f /opt/sphere/current)" == "$PROD_API_BEFORE" ]]
+[[ "$(readlink -f /opt/sphere-rundeck-prod/current)" == "$PROD_RUNDECK_BEFORE" ]]
 [[ "$(readlink -f /var/www/sphere.astraotoparts.co.id/current)" == "$PROD_WEB" ]]
 [[ "$(sha256sum "$PROD_WEB/index.html" | cut -d' ' -f1)" == "$PROD_HASH" ]]
 echo "FINAL=PASS MODE=DEV_UI_ONLY VERSION=$APP_VERSION DEV_SHA=$EXPECTED DB_MIGRATION=SKIPPED BACKEND=UNCHANGED POLLERS=NOT_RESTARTED PROD=UNCHANGED"
