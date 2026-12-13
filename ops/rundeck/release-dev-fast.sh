@@ -4,6 +4,9 @@ set -Eeuo pipefail
 SOURCE=/root/rundeck-sphere-dev
 LOG=/tmp/sphere-dev-release-last.log
 cd "$SOURCE"
+# Serialize combined DEV release invocations (including their UI-only dispatch).
+exec 9>/run/lock/sphere-dev-release.lock
+flock -n 9 || { echo "FINAL=FAIL STAGE=LOCK DEV_RELEASE_ALREADY_RUNNING"; exit 1; }
 START=$SECONDS
 STAGE=SOURCE
 
@@ -57,6 +60,31 @@ if [[ ! -s node_modules/bootstrap/dist/css/bootstrap.min.css ]] ||
   exit 1
 fi
 echo "DEPENDENCIES=PASS"
+
+# Use the existing rollback-capable static release for proven web-only changes.
+# Do not infer backend compatibility from just the last Git fetch.
+STAGE=RELEASE_SCOPE
+API_PATH="$(readlink -f /opt/sphere-rundeck-dev/current 2>/dev/null || true)"
+WEB_PATH="$(readlink -f /var/www/sphere-dev/current 2>/dev/null || true)"
+source "$SOURCE/ops/rundeck/release-dev-scope.sh"
+if [[ "${SPHERE_DEV_FORCE_FULL:-0}" != 1 &&
+      "${SPHERE_DEV_MIGRATION_DECISION:-}" == skip &&
+      "$API_PATH" == /opt/sphere-rundeck-dev/releases/* &&
+      "$WEB_PATH" == /var/www/sphere-dev/releases/* &&
+      -d "$API_PATH" && -d "$WEB_PATH" ]] &&
+   sphere_dev_ui_only "$SOURCE" "$(basename "$API_PATH")" "$(basename "$WEB_PATH")" "$SHA" &&
+   systemctl is-active --quiet sphere-rundeck-api.service; then
+  echo "RELEASE_MODE=UI_ONLY API_SHA=$(basename "$API_PATH")"
+  STAGE=UI_RELEASE
+  UI_START=$SECONDS
+  bash "$SOURCE/ops/rundeck/release-ui-dev.sh" "$SHA" >> "$LOG" 2>&1
+  grep -E '^(QA_BUILD=PASS|UI_SMOKE=PASS|UI_ACTIVATION=|FINAL=PASS)' "$LOG" | tail -n 4
+  echo "DEPLOY=PASS DB_MIGRATION=SKIPPED API_RESTART=SKIPPED UI_RELEASE_SECONDS=$((SECONDS-UI_START))"
+  echo "FINAL=PASS DEV_SHA=${SHA:0:8} TOTAL_SECONDS=$((SECONDS-START)) PROD=UNCHANGED_BY_RELEASE_GUARDS"
+  trap - EXIT
+  exit 0
+fi
+echo "RELEASE_MODE=FULL_STACK"
 
 STAGE=QA
 QA_START=$SECONDS

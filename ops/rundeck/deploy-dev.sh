@@ -314,7 +314,9 @@ ln -sfn "$WEB" "$WEB_CURRENT"
 systemctl enable sphere-rundeck-api.service sphere-rundeck-poller.timer sphere-rundeck-infra-poller.timer sphere-rundeck-infra-aop-prod-test.timer sphere-rundeck-watchdog.timer >/dev/null
 systemctl restart sphere-rundeck-api.service
 systemctl enable --now sphere-rundeck-poller.timer sphere-rundeck-infra-poller.timer sphere-rundeck-infra-aop-prod-test.timer sphere-rundeck-watchdog.timer >/dev/null
+COLLECTOR_PHASE_START=$SECONDS
 systemctl start sphere-rundeck-poller.service
+printf 'DEPLOY_PHASE=PERFORMANCE_POLLER SECONDS=%s\n' "$((SECONDS-COLLECTOR_PHASE_START))"
 
 start_oneshot_with_retry() {
   local service="$1"
@@ -338,9 +340,15 @@ start_oneshot_with_retry() {
 
 # Infrastructure ingestion depends on a read-only Rundeck call. A single network/
 # API stall must not roll the whole DEV release back when an immediate retry is healthy.
+COLLECTOR_PHASE_START=$SECONDS
 start_oneshot_with_retry sphere-rundeck-infra-poller.service 2 3
+printf 'DEPLOY_PHASE=INFRA_AOQ SECONDS=%s\n' "$((SECONDS-COLLECTOR_PHASE_START))"
+COLLECTOR_PHASE_START=$SECONDS
 systemctl start sphere-rundeck-infra-aop-prod-test.service
+printf 'DEPLOY_PHASE=INFRA_AOP SECONDS=%s\n' "$((SECONDS-COLLECTOR_PHASE_START))"
+COLLECTOR_PHASE_START=$SECONDS
 systemctl start sphere-rundeck-watchdog.service
+printf 'DEPLOY_PHASE=WATCHDOG SECONDS=%s\n' "$((SECONDS-COLLECTOR_PHASE_START))"
 systemctl reload nginx
 
 # Local API restart is allowed a bounded warm-up window.
@@ -384,6 +392,7 @@ print(f"EVALUATION_SMOKE_SUMMARY period={data.get('period')} total={page.get('to
 PY
 
 # Public DEV web and API must both resolve through Nginx.
+SMOKE_PHASE_START=$SECONDS
 smoke_get 'https://sphere.astraotoparts.co.id/dev/' /tmp/sphere-dev-smoke.html 15 DEV_WEB 2
 grep -q '/dev/assets/' /tmp/sphere-dev-smoke.html
 fetch_json 'https://sphere.astraotoparts.co.id/dev/api/collections/latest' /tmp/sphere-dev-public-latest.json 15 DEV_COLLECTIONS 2
@@ -399,6 +408,8 @@ SPHERE_LOCAL_NGINX_SMOKE=1 bash "$RELEASE/ops/rundeck/smoke-network-trends-dev.s
 # Custom Range must agree across local/public API on CPU, RAM, Network and saved evidence.
 SPHERE_LOCAL_NGINX_SMOKE=1 bash "$RELEASE/ops/rundeck/smoke-custom-window-dev.sh" 'http://127.0.0.1:8091' 'https://sphere.astraotoparts.co.id/dev/api'
 
+printf 'DEPLOY_PHASE=DEV_SMOKES SECONDS=%s\n' "$((SECONDS-SMOKE_PHASE_START))"
+SMOKE_PHASE_START=$SECONDS
 # Cross-environment contract: a DEV deploy is not successful unless the existing
 # production Rundeck routes still return JSON. This specifically prevents the
 # HTML-as-JSON incident caused by an over-broad Nginx block replacement.
@@ -415,6 +426,7 @@ if [[ -n "$PROD_RUNDECK_API" ]]; then
 fi
 test "$(sha256sum "$PROD_WEB/index.html")" = "$PROD_HASH"
 
+printf 'DEPLOY_PHASE=PROD_SMOKES SECONDS=%s\n' "$((SECONDS-SMOKE_PHASE_START))"
 # Keep a bounded rollback window instead of accumulating every deploy forever.
 KEEP="$(sed -n 's/^SPHERE_RELEASES_KEEP=//p' /etc/sphere/rundeck-dev.env 2>/dev/null | tail -n 1 | tr -d '\r' || true)"
 [[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || KEEP=5
