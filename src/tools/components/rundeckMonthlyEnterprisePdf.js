@@ -4,13 +4,14 @@
  */
 import { wpCpuCoreEquivalent } from './monthlyCpuMetrics.js'
 import { monthlyReportPeriod, reportPeakEvidenceWib } from './rundeckMonthlyPeriod.js'
+import { weeklyChartCoverage, weeklyGapHours } from './rundeckWeeklyCoverage.js'
 
 const COLOR = {
   navy: [16,42,67], ink: [28,51,71], muted: [98,118,137],
   blue: [21,90,155], bluefill: [219,234,248], light: [246,249,252],
   rule: [220,229,236], red: [194,59,56], amber: [185,109,22],
   green: [23,109,87], violet: [126,91,170], slate: [115,137,158],
-  teal: [34,149,144], white: [255,255,255], header: [238,244,248],
+  teal: [34,149,144], white: [255,255,255], header: [238,244,248], gapfill: [250,239,218],
   // APP colors mirror the React monitoring trend on both light and dark UIs.
   app1: [38,165,175], app2: [85,112,211], app3: [155,115,203],
   app4: [207,126,64], app5: [83,157,113],
@@ -174,6 +175,7 @@ export function monthlyEnterpriseReportModel(month,data) {
   return {
     month,weekStart,customStart,customEnd,period,dates,quality,summary,pressure,candidates,hosts,daily,days,series,
     timeSeries,timeStart,timeEnd,timeIntervalMs,
+    chartCoverage:weekStart?Object.fromEntries(['cpu','ram'].map(metric=>[metric,weeklyChartCoverage({rows:pressure.trend_hosts,bucketMinutes:pressure.trend_bucket_minutes,metric,period,asOf:data.snapshot?.generated_at})])):null,
     observedDays,storage:data.monthly_storage.items,snapshot:data.snapshot||null,
     cpuPeak:maximum('cpu'),ramPeak:maximum('ram'),
     sortedCpu:ranking(data.monthly_top_wp_cpu,'peak_cpu_pct'),
@@ -322,6 +324,17 @@ export async function buildManagementMonthlyPdf({month,data,returnInstance=false
     const timeBased=Array.isArray(m.timeSeries)
     const xForTime=at=>px+(at-m.timeStart)*pw/(m.timeEnd-m.timeStart)
     const yFor=n=>py+ph*Math.max(0,Math.min(100,n))/100
+    if(m.weekStart){
+      const coverage=m.chartCoverage?.[metric]
+      const label=coverage?'Chart coverage '+coverage.pct.toFixed(1)+'%'+
+        (coverage.missing?' | '+weeklyGapHours(coverage)+' (not downtime)':' | no empty buckets'):
+        'Hourly chart coverage unavailable'
+      text(x+(isSlide?11:16),panelY+panelH-(isSlide?32:37),label,
+        isSlide?7.1:8,'normal',coverage?.missing?'amber':'muted','left',panelW*.57)
+      if(timeBased)for(const gap of coverage?.gaps||[]){
+        fillRect(xForTime(gap.from),py,xForTime(gap.to)-xForTime(gap.from),ph,'gapfill')
+      }
+    }
     for(const level of [0,25,50,75,100]) {
       const yy=yFor(level)
       line(px,yy,px+pw,yy,'rule',.48)
