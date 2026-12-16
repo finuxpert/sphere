@@ -35,7 +35,7 @@ jobs:
         run: python -m py_compile ops/rundeck/compare-prod-calendar-snapshot-read-only.py
       - name: Validate new read-only routes and legacy production contracts
         run: |
-          python -m unittest -v backend.tests.test_prod_report_times
+          python -m unittest -v backend.tests.test_prod_report_times backend.tests.test_prod_report_staging
           python -m unittest -v \
             backend.tests.test_rundeck_prod_compat_api \
             backend.tests.test_rundeck_prod_hourly_pressure \
