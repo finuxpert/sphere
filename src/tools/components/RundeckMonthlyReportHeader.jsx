@@ -9,8 +9,8 @@ export default function RundeckMonthlyReportHeader({
   draftStartTime,draftEndTime,setDraftStartTime,setDraftEndTime,
   pendingCustom, reportMode, weekStart, selectedMonth, draftStart, draftEnd, setDraftStart,
   setDraftEnd, changePeriod, applyCustom, customDateError, MONTHS, WEEKS,
-  TODAY_WIB, completedData, staleSnapshot, pdfBusy, pdfUrl, pdfMode,
-  exportStem, setEvidenceOpen, previewPdf, loading, preview,
+  TODAY_WIB, completedData, staleSnapshot, pdfBusy, activeExport,
+  setEvidenceOpen, previewPdf, loading, preview,
 }) {
   const selectEnd=(day)=>{
     const end=customEndWib(day,draftEndTime)
@@ -67,14 +67,10 @@ export default function RundeckMonthlyReportHeader({
       <div className="sphereMonthlyReportActions sphereMonthlyOnePageActions" role="group" aria-label="Report actions">
       <button type="button" className="btn btn-sm" onClick={() => setEvidenceOpen(true)} disabled={pendingCustom || !completedData}>Detailed Evidence</button>
       <button type="button" className="is-primary" disabled={pendingCustom || pdfBusy || !completedData || staleSnapshot} onClick={()=>previewPdf('management')}>
-        {pdfBusy?'Generating…':'Generate PDF 16:9'}
+        {activeExport==='management'?'Generating PDF 16:9…':'Generate PDF 16:9'}
       </button>
-      <button type="button" className="btn btn-sm" disabled={pendingCustom || pdfBusy || !completedData || staleSnapshot} onClick={()=>previewPdf('png')}>Generate PNG 16:9</button>
-       <button type="button" className="btn btn-sm" disabled={pendingCustom || pdfBusy || !completedData || staleSnapshot} onClick={()=>previewPdf('print-a3')}>Generate PDF A3</button>
-      {!pendingCustom && pdfUrl && <a className="sphereMonthlyDownload" href={pdfUrl}
-         download={pdfMode==='technical'?'SPHERE-Monthly-Technical-Review-'+month+'.pdf'
-           :exportStem+(pdfMode==='png'?'-16x9.png':pdfMode==='print-a3'?'-A3.pdf':'-16x9.pdf')}>
-         Download {pdfMode==='png'?'PNG 16:9':pdfMode==='print-a3'?'PDF A3':pdfMode==='technical'?'Technical PDF':'PDF 16:9'}</a>}
+      <button type="button" className="btn btn-sm" disabled={pendingCustom || pdfBusy || !completedData || staleSnapshot} onClick={()=>previewPdf('png')}>{activeExport==='png'?'Generating PNG 16:9…':'Generate PNG 16:9'}</button>
+       <button type="button" className="btn btn-sm" disabled={pendingCustom || pdfBusy || !completedData || staleSnapshot} onClick={()=>previewPdf('print-a3')}>{activeExport==='print-a3'?'Generating PDF A3…':'Generate PDF A3'}</button>
       </div>
       {loading&&preview&&<small className="sphereMonthlyInlineStatus" role="status">Loading Jobs & Programs…</small>}
       </div>
