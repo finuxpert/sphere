@@ -78,6 +78,8 @@ def monthly_workload_evaluation(
     week_start: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
     start_date: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
     end_date: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
+    start_time: str | None = None,
+    end_time: str | None = None,
     consumer_type: str = Query("ALL", alias="type", pattern="^(ALL|JOB|PROGRAM)$"),
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0, le=100000),
@@ -91,7 +93,7 @@ def monthly_workload_evaluation(
         return evaluation_report(
             period="custom" if start_date or end_date else "week" if week_start else "month", consumer_type=consumer_type, limit=limit,
             offset=offset, query=q, health=health, month=month, pressure=pressure, flag=flag,
-            week_start=week_start, start_date=start_date, end_date=end_date,
+            week_start=week_start, start_date=start_date, end_date=end_date, start_time=start_time, end_time=end_time,
         )
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
@@ -106,10 +108,12 @@ def monthly_workload_hosts(
     week_start: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
     start_date: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
     end_date: str | None = Query(None, pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"),
+    start_time: str | None = None,
+    end_time: str | None = None,
 ):
     """Read-only, host-only summary; does not claim workload evaluations are ready."""
     try:
-        return monthly_host_preview(month, week_start=week_start, start_date=start_date, end_date=end_date)
+        return monthly_host_preview(month, week_start=week_start, start_date=start_date, end_date=end_date, start_time=start_time, end_time=end_time)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
     except RuntimeError as error:
