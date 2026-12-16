@@ -85,14 +85,18 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
   const [storageError,setStorageError]=React.useState('')
   const [loading,setLoading]=React.useState(true)
   const [error,setError]=React.useState('')
-  const [pdfMode,setPdfMode]=React.useState('management')
+  const [activeExport,setActiveExport]=React.useState('')
   const [pdfBusy,setPdfBusy]=React.useState(false)
   const [pdfError,setPdfError]=React.useState('')
-  const [pdfUrl,setPdfUrl]=React.useState('')
-  const pdfRef=React.useRef('')
+  const [downloads,setDownloads]=React.useState({})
+  const pdfRef=React.useRef({})
   const pdfInFlightRef=React.useRef(false)
   const pdfGenerationRef=React.useRef(0)
-  React.useEffect(()=>()=>{if(pdfRef.current) URL.revokeObjectURL(pdfRef.current)},[])
+  React.useEffect(()=>()=>{
+    pdfGenerationRef.current++
+    for(const url of Object.values(pdfRef.current))URL.revokeObjectURL(url)
+    pdfRef.current={}
+  },[])
   React.useEffect(()=>{
     const timer=window.setTimeout(()=>setAppliedSearch(search.trim()),300)
     return ()=>window.clearTimeout(timer)
@@ -202,8 +206,8 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
       limit:String(PAGE_SIZE),offset:String(page*PAGE_SIZE),
     })
     pdfGenerationRef.current += 1
-    if(pdfRef.current)URL.revokeObjectURL(pdfRef.current)
-    pdfRef.current='';setPdfUrl('')
+    for(const url of Object.values(pdfRef.current))URL.revokeObjectURL(url)
+    pdfRef.current={};setDownloads({})
     setLoading(true);setError('');setData(null)
     // A cold evaluation can outlive the browser's first 35-second request and
     // populate the server-side cache. Retry once so the UI can consume that
@@ -257,15 +261,15 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     if(mode==='custom'){setDraftStart(customStart);setDraftEnd(customEnd);setDraftStartTime(customStartTime);setDraftEndTime(customEndTime)}
     setReportMode(mode);setEvidenceOpen(false);setPage(0);setKind('ALL');setHealth('REVIEW');setPressureFilter('ALL');setSignalFilter('ALL')
     setSearch('');setAppliedSearch('');setPdfError('')
-    if(pdfRef.current)URL.revokeObjectURL(pdfRef.current)
-    pdfRef.current='';setPdfUrl('')
+    for(const url of Object.values(pdfRef.current))URL.revokeObjectURL(url)
+    pdfRef.current={};setDownloads({})
   }
   const applyCustom=()=>{
     if(customDateError(draftStart,draftEnd,draftStartTime,draftEndTime))return
     if(draftStart===customStart&&draftEnd===customEnd&&draftStartTime===customStartTime&&draftEndTime===customEndTime)return
     pdfGenerationRef.current+=1
-    if(pdfRef.current)URL.revokeObjectURL(pdfRef.current)
-    pdfRef.current='';setPdfUrl('');setPdfError('')
+    for(const url of Object.values(pdfRef.current))URL.revokeObjectURL(url)
+    pdfRef.current={};setDownloads({});setPdfError('')
     setEvidenceOpen(false);setPage(0);setCustomStart(draftStart);setCustomEnd(draftEnd);setCustomStartTime(draftStartTime);setCustomEndTime(draftEndTime)
   }
   const changeFilter=(setter,value)=>{pdfGenerationRef.current += 1;setter(value);setPage(0)}
@@ -281,7 +285,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     if(!data||data.snapshot?.status==='STALE'||loading||pdfBusy||pdfInFlightRef.current)return
     pdfInFlightRef.current=true
     const generation=pdfGenerationRef.current
-    setPdfBusy(true);setPdfError('')
+    setActiveExport(reportType);setPdfBusy(true);setPdfError('')
     try{
       // Reports must never depend on Detailed Evidence paging, search or filters.
       // Fetch a canonical period-scoped population before building either PDF.
@@ -313,13 +317,19 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
       const blob=await buildMonthlyReportArtifact({reportType,month,exportData})
       if(generation!==pdfGenerationRef.current)return
       const url=URL.createObjectURL(blob)
-      if(pdfRef.current)URL.revokeObjectURL(pdfRef.current)
-      pdfRef.current=url
-      setPdfMode(reportType)
-      setPdfUrl(url)
-    }catch(failure){if(generation===pdfGenerationRef.current)setPdfError(failure.message||'PDF could not be generated')}
-    finally{pdfInFlightRef.current=false;setPdfBusy(false)}
-  },[data,loading,pdfBusy,isDaily,month,requestedWeek,requestedStart,requestedEnd,startTime,endTime,reportParams,matchesScope])
+      if(pdfRef.current[reportType])URL.revokeObjectURL(pdfRef.current[reportType])
+      pdfRef.current={...pdfRef.current,[reportType]:url}
+      setDownloads(pdfRef.current)
+      if(reportType==='management'){
+        const link=document.createElement('a')
+        link.href=url
+        link.download=exportStem+'-16x9.pdf'
+        document.body.appendChild(link)
+        try {link.click()} finally {link.remove()}
+      }
+    }catch(failure){if(generation===pdfGenerationRef.current)setPdfError(({management:'PDF 16:9',png:'PNG 16:9','print-a3':'PDF A3',technical:'Technical PDF'})[reportType]+' — '+(failure.message||'Export failed'))}
+    finally{pdfInFlightRef.current=false;setPdfBusy(false);setActiveExport('')}
+  },[data,loading,pdfBusy,exportStem,isDaily,month,requestedWeek,requestedStart,requestedEnd,startTime,endTime,reportParams,matchesScope])
   return <section className="sphereMonthlyReview is-v2 is-single-page container-fluid px-0" aria-label="SAP Performance Report and Job Impact">
     <RundeckMonthlyReportHeader
       showTitle={showTitle} month={month} requestedWeek={requestedWeek}
@@ -331,7 +341,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
       changePeriod={changePeriod} applyCustom={applyCustom} customDateError={customDateError}
       MONTHS={MONTHS} WEEKS={WEEKS} TODAY_WIB={TODAY_WIB}
       completedData={completedData} staleSnapshot={staleSnapshot}
-      pdfBusy={pdfBusy} pdfUrl={pdfUrl} pdfMode={pdfMode} exportStem={exportStem}
+      pdfBusy={pdfBusy} activeExport={activeExport}
       setEvidenceOpen={setEvidenceOpen} previewPdf={previewPdf}
       loading={loading} preview={preview}/>
     {reportMode==='custom'&&customDateError(draftStart,draftEnd,draftStartTime,draftEndTime)&&
@@ -343,6 +353,15 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
         onClick={()=>setEvaluationRetry(value=>value+1)}>Check latest</button>
     </p>}
     {storageError&&<p className="sphereMonthlyWarning" role="alert">{storageError}</p>}
+    {!pendingCustom && completedData && !staleSnapshot && Object.keys(downloads).length>0 &&
+      <div className="d-flex flex-wrap gap-2 my-2" role="status" aria-label="Report downloads">
+        {Object.entries(downloads).map(([pdfMode,url])=>
+          <a key={pdfMode} className="sphereMonthlyDownload" href={url}
+            download={pdfMode==='technical'?'SPHERE-Monthly-Technical-Review-'+month+'.pdf'
+              :exportStem+(pdfMode==='png'?'-16x9.png':pdfMode==='print-a3'?'-A3.pdf':'-16x9.pdf')}>
+            Download {pdfMode==='png'?'PNG 16:9':pdfMode==='print-a3'?'PDF A3':pdfMode==='technical'?'Technical PDF':'PDF 16:9'}
+          </a>)}
+      </div>}
     {pdfError&&<p className="sphereMonthlyWarning" role="alert">{pdfError}</p>}
     {loading&&!preview&&<div className="sphereMonthlyState" role="status">Loading saved performance…</div>}
     {hostPreviewError&&!data&&!preview&&<div className="sphereMonthlyState is-error" role="alert">
