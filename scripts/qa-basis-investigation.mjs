@@ -628,7 +628,7 @@ const checks = [
   ['Run History uses saved performance record wording without treating collections as SM37', read('src/tools/components/RundeckObservationHistory.jsx').includes('Rundeck collection history') && read('src/tools/components/RundeckObservationHistory.jsx').includes('No saved performance records') && read('src/tools/components/RundeckObservationHistory.jsx').includes('Verify job execution in SM37')],
   ['top navigation names the actual performance analysis use case', read('src/tools/index.js').includes("title: 'Performance Analysis'")],
   ['Top navigation active state has no underline bar', files.accessibilityTheme.includes("display:none!important") && files.accessibilityTheme.includes("sphereToolTabs a[data-active=\"true\"]::after")],
-  ['Theme selector supports Dark Light and System with persistent preference', files.navbar.includes("sphere.theme") && files.navbar.includes('<option value="light">Light</option>') && files.navbar.includes('<option value="system">System</option>')],
+  ['Theme selector supports only Dark and Light with persistent preference', files.navbar.includes("localStorage.setItem('sphere.theme', themeMode)") && (files.navbar.split('aria-label="Display theme"')[1]?.split('</select>')[0].match(/<option /g) || []).length === 2 && files.navbar.includes('<option value="light">Light</option>') && !files.navbar.includes('<option value="system">')],
   ['Final theme override removes active nav underline and raises font floor', files.accessibilityThemeFinal.includes('border-bottom:0!important') && files.accessibilityThemeFinal.includes('font-size:11.5px!important') && files.main.includes('accessibility-theme-v13412.css')],
   ['Historical drilldown is consolidated into Review search and shared Performance Analysis',
     !files.wrapper.includes('const openJobFromHistory = React.useCallback') &&
@@ -675,7 +675,7 @@ const checks = [
     && files.navbar.includes('<select className="form-select form-select-sm" aria-label="Display theme"')
     && files.navbar.includes('<option value="dark">Dark</option>')
     && files.navbar.includes('<option value="light">Light</option>')
-    && files.navbar.includes('<option value="system">System</option>')
+    && !files.navbar.includes('<option value="system">')
     && !files.navbar.includes('window.location.reload()')],
   ['Current Jobs uses compact content-driven scan depth without artificial fixed height', files.currentWorkloadCss.includes('max-height:260px!important') && files.currentWorkloadCss.includes('height:auto!important') && files.currentWorkloadCss.includes('max-height:235px!important') && files.currentWorkloadCss.includes('max-height:290px!important')],
   ['Light mode closes host selector dark island and preserves active range contrast', files.accessibilityThemeFinal.includes('.rundeckLiveOverviewHead') && files.accessibilityThemeFinal.includes('#dff2f2') && files.accessibilityThemeFinal.includes('#0f5960')],
