@@ -111,10 +111,11 @@ echo '=== STAGE ISOLATED API RELEASE ==='
 cp -a -- "$PREVIOUS" "$RELEASE"
 test ! -L "$RELEASE/backend" && test -d "$RELEASE/backend" || exit 2
 CREATED=1
-# Patch only matching contexts in the active runtime, retaining unrelated local hotfixes.
-git diff --no-color --no-ext-diff "$BASE_SHA" "$SHA" -- "${MODULES[@]}" > "$TMP/times.patch"
-(cd "$RELEASE" && git apply --check "$TMP/times.patch" && git apply "$TMP/times.patch")
+# Reconcile each staged file against the known pre-report source.
 for m in "${MODULES[@]}"; do
+  git show "$BASE_SHA:$m" > "$TMP/base.py"
+  "$PY" "$SOURCE/ops/rundeck/stage-report-module.py" "$PREVIOUS/$m" "$TMP/base.py" "$SOURCE/$m" "$RELEASE/$m"
+  echo "STAGED=$m"
   chmod --reference="$PREVIOUS/$m" "$RELEASE/$m"
   chown --reference="$PREVIOUS/$m" "$RELEASE/$m"
 done
@@ -149,6 +150,27 @@ PY
   chmod 0644 "$RELEASE/backend/reported-metadata/credential-lifecycle.json"
 fi
 (cd "$RELEASE" && "$PY" -m py_compile "${MODULES[@]}" "$TOKEN")
+# Run the exact-window tests against the isolated package before changing current.
+(cd "$RELEASE" && "$PY" - "$SOURCE/backend/tests/test_prod_report_times.py" <<'PY'
+import sys, runpy, pathlib
+from backend import rundeck_prod_monthly_storage as storage
+from backend import rundeck_prod_compat_evaluation as evaluation
+from backend import rundeck_platform as platform
+from backend import rundeck_prod_compat_api as api
+from backend import rundeck_token_lifecycle as tokens
+for module in (storage, evaluation, platform, api, tokens):
+    if pathlib.Path(module.__file__).resolve().parent != pathlib.Path.cwd() / "backend":
+        raise SystemExit("BLOCKED: test loaded a different backend")
+import inspect
+for endpoint in (storage.monthly_storage, api.monthly_workload_hosts, api.monthly_workload_evaluation):
+    if not {"start_time","end_time"} <= set(inspect.signature(endpoint).parameters):
+        raise SystemExit("BLOCKED: missing timed route")
+path = sys.argv[1]
+sys.argv = [path, "-q"]
+runpy.run_path(path, run_name="__main__")
+PY
+)
+echo "STAGED_REPORT_QA=PASS"
 printf 'source_sha=%s\noriginal_api=%s\n' "$SHA" "$PREVIOUS" > "$RELEASE/.sphere-report-times-manifest"
 [[ "$(readlink -f "$CURRENT")" == "$PREVIOUS" ]] || exit 2
 echo '=== ACTIVATE PROD API ONLY ==='
