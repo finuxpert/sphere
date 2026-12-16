@@ -355,11 +355,11 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     {storageError&&<p className="sphereMonthlyWarning" role="alert">{storageError}</p>}
     {!pendingCustom && completedData && !staleSnapshot && Object.keys(downloads).length>0 &&
       <div className="d-flex flex-wrap gap-2 my-2" role="status" aria-label="Report downloads">
-        {Object.entries(downloads).map(([mode,url])=>
-          <a key={mode} className="btn btn-sm btn-outline-info" href={url}
-            download={mode==='technical'?'SPHERE-Monthly-Technical-Review-'+month+'.pdf'
-              :exportStem+(mode==='png'?'-16x9.png':mode==='print-a3'?'-A3.pdf':'-16x9.pdf')}>
-            Download {mode==='png'?'PNG 16:9':mode==='print-a3'?'PDF A3':mode==='technical'?'Technical PDF':'PDF 16:9'}
+        {Object.entries(downloads).map(([pdfMode,url])=>
+          <a key={pdfMode} className="sphereMonthlyDownload" href={url}
+            download={pdfMode==='technical'?'SPHERE-Monthly-Technical-Review-'+month+'.pdf'
+              :exportStem+(pdfMode==='png'?'-16x9.png':pdfMode==='print-a3'?'-A3.pdf':'-16x9.pdf')}>
+            Download {pdfMode==='png'?'PNG 16:9':pdfMode==='print-a3'?'PDF A3':pdfMode==='technical'?'Technical PDF':'PDF 16:9'}
           </a>)}
       </div>}
     {pdfError&&<p className="sphereMonthlyWarning" role="alert">{pdfError}</p>}
