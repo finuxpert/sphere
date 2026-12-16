@@ -273,6 +273,7 @@ def platform_health(root: Path) -> dict:
         return cached
 
     from backend.rundeck_monitoring import disk_status
+    from backend.rundeck_token_lifecycle import token_lifecycle
 
     filesystem = disk_status(root) if root.exists() else {"status": "UNKNOWN"}
     inode = _inode_usage(root)
@@ -314,6 +315,7 @@ def platform_health(root: Path) -> dict:
         "archive": archive,
         "rejected": rejected,
         "collector": collector,
+        "token_management": token_lifecycle(root),
         "maintenance": maintenance,
         "backup": backup,
         "database": database,

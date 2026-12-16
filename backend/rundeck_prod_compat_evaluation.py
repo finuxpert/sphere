@@ -824,7 +824,7 @@ def calendar_week_bounds(week_start: str, now: datetime | None = None) -> tuple[
     )
 
 
-def calendar_custom_bounds(start_date: str, end_date: str, now: datetime | None = None) -> tuple[datetime, datetime, datetime]:
+def calendar_custom_bounds(start_date: str, end_date: str, now: datetime | None = None, *, start_time: str | None = None, end_time: str | None = None) -> tuple[datetime, datetime, datetime]:
     """Inclusive WIB calendar dates; 1-31 days, future/invalid dates rejected."""
     from re import fullmatch
     for label, date_string in (("start_date", start_date), ("end_date", end_date)):
@@ -844,6 +844,19 @@ def calendar_custom_bounds(start_date: str, end_date: str, now: datetime | None 
     now_local = (now or datetime.now(timezone.utc)).astimezone(wib)
     if start_local > now_local or last.replace(tzinfo=wib) > now_local:
         raise ValueError("Future reporting dates are unavailable")
+    if start_time is not None or end_time is not None:
+        for value in (start_time, end_time):
+            if not fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", str(value or "")):
+                raise ValueError("Custom times must be paired in HH:MM format")
+        start_local = datetime.fromisoformat(f"{start_date}T{start_time}").replace(tzinfo=wib)
+        end_local = datetime.fromisoformat(f"{end_date}T{end_time}").replace(tzinfo=wib)
+        if end_local <= start_local:
+            raise ValueError("End time must follow start time")
+        if end_local > now_local:
+            raise ValueError("Future reporting times are unavailable")
+        previous = start_local - (end_local - start_local)
+        return (start_local.astimezone(timezone.utc), end_local.astimezone(timezone.utc),
+                previous.astimezone(timezone.utc))
     return (
         start_local.astimezone(timezone.utc),
         min(end_local, now_local).astimezone(timezone.utc),
@@ -883,18 +896,20 @@ def _monthly_daily_host_trend(conn, start: datetime, end: datetime) -> list[dict
     } for row in rows]
 
 
-def monthly_host_preview(month: str, week_start: str | None = None, start_date: str | None = None, end_date: str | None = None) -> dict:
+def monthly_host_preview(month: str, week_start: str | None = None, start_date: str | None = None, end_date: str | None = None, start_time: str | None = None, end_time: str | None = None) -> dict:
     """Fast, source-backed monthly APP summary independent from workload evaluation.
 
     The full report still computes workload correlations, error attribution and
     validated classification. This path reads only saved READY host metrics.
     """
     started = time.perf_counter()
+    if (start_time is not None or end_time is not None) and not start_date:
+        raise ValueError("Custom times require dates")
     if bool(start_date) != bool(end_date) or (week_start and start_date):
         raise ValueError("Custom dates must be paired and cannot be combined with week_start")
     if start_date and not start_date.startswith(month + "-"):
         raise ValueError("Selected month must match custom range start")
-    start, end, _previous_start = (calendar_custom_bounds(start_date, end_date) if start_date
+    start, end, _previous_start = (calendar_custom_bounds(start_date, end_date, start_time=start_time, end_time=end_time) if start_date
                                    else calendar_week_bounds(week_start) if week_start
                                    else calendar_month_bounds(month))
     if week_start and not week_start.startswith(month + "-"):
@@ -922,6 +937,7 @@ def monthly_host_preview(month: str, week_start: str | None = None, start_date: 
     return {
         "month": month, "period": "custom" if start_date else "week" if week_start else "month",
         "week_start": week_start, "start_date": start_date, "end_date": end_date,
+        "start_time": start_time, "end_time": end_time,
         "start": start, "end": end,
         "collection_anchor": anchor,
         "quality": quality,
@@ -934,20 +950,22 @@ def monthly_host_preview(month: str, week_start: str | None = None, start_date: 
     }
 
 
-def evaluation_report(period: str = "1d", consumer_type: str = "ALL", limit: int = 30, offset: int = 0, query: str = "", health: str = "ALL", month: str | None = None, pressure: str = "ALL", flag: str = "ALL", week_start: str | None = None, start_date: str | None = None, end_date: str | None = None) -> dict:
+def evaluation_report(period: str = "1d", consumer_type: str = "ALL", limit: int = 30, offset: int = 0, query: str = "", health: str = "ALL", month: str | None = None, pressure: str = "ALL", flag: str = "ALL", week_start: str | None = None, start_date: str | None = None, end_date: str | None = None, start_time: str | None = None, end_time: str | None = None) -> dict:
     """Serialize cold full-population computations; cached pages use the same source anchor."""
+    if (start_time is not None or end_time is not None) and not (month and start_date and end_date):
+        raise ValueError("Custom times require paired dates")
     queued_at = time.perf_counter()
     with _EVALUATION_COMPUTE_LOCK:
         wait_ms = round((time.perf_counter() - queued_at) * 1000.0, 1)
         if month is None:
             result = _evaluation_report_locked(period, consumer_type, limit, offset, query, health)
         else:
-            result = _evaluation_report_locked(period, consumer_type, limit, offset, query, health, month, pressure, flag, week_start, start_date, end_date)
+            result = _evaluation_report_locked(period, consumer_type, limit, offset, query, health, month, pressure, flag, week_start, start_date, end_date, start_time, end_time)
         # Expose lock queue time separately from SQL, without changing source health.
         return {**result, "runtime": {**result.get("runtime", {}), "lock_wait_ms": wait_ms}}
 
 
-def _evaluation_report_locked(period: str, consumer_type: str, limit: int, offset: int, query: str, health: str, month: str | None = None, pressure: str = "ALL", flag: str = "ALL", week_start: str | None = None, start_date: str | None = None, end_date: str | None = None) -> dict:
+def _evaluation_report_locked(period: str, consumer_type: str, limit: int, offset: int, query: str, health: str, month: str | None = None, pressure: str = "ALL", flag: str = "ALL", week_start: str | None = None, start_date: str | None = None, end_date: str | None = None, start_time: str | None = None, end_time: str | None = None) -> dict:
     started = time.perf_counter()
     period_key = str(period or "1d").lower()
     if period_key not in PERIOD_DAYS and period_key not in {"month", "week", "custom"}:
@@ -1000,14 +1018,14 @@ def _evaluation_report_locked(period: str, consumer_type: str, limit: int, offse
 
     with engine.connect() as conn:
         if period_key in {"month", "week", "custom"}:
-            start, end, previous_start = (calendar_custom_bounds(start_date, end_date) if period_key == "custom"
+            start, end, previous_start = (calendar_custom_bounds(start_date, end_date, start_time=start_time, end_time=end_time) if period_key == "custom"
                                            else calendar_week_bounds(week_start) if week_start
                                            else calendar_month_bounds(str(month)))
             days = round((end - start).total_seconds() / 86400, 2)
             # Monthly reports are separate from rolling-period cached populations.
             # The committed collection anchor invalidates data when a new READY run arrives.
             anchor_key = measure_sql("collection_anchor", lambda: _calendar_month_collection_anchor(conn, start, end))
-            cache_key = (f"custom:{start_date}:{end_date}" if period_key == "custom" else f"week:{week_start}" if week_start else f"month:{month}", type_key, anchor_key)
+            cache_key = (f"custom:{start_date}:{end_date}:{start_time}:{end_time}" if period_key == "custom" else f"week:{week_start}" if week_start else f"month:{month}", type_key, anchor_key)
         else:
             # Preserve the existing 1D/7D/30D cache contract exactly:
             # key off the committed evaluation end, independent of page limit.
@@ -1220,6 +1238,7 @@ def _evaluation_report_locked(period: str, consumer_type: str, limit: int, offse
         "week_start": week_start if period_key == "week" else None,
         "start_date": start_date if period_key == "custom" else None,
         "end_date": end_date if period_key == "custom" else None,
+        "start_time": start_time, "end_time": end_time,
         "days": days,
         "type": type_key,
         "recommended_period": "1d",
