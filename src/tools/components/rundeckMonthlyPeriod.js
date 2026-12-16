@@ -111,3 +111,19 @@ export function customTimeError(start,end,startTime,endTime,now=new Date()){
   if(last>now.getTime())return 'Future reporting times are unavailable'
   return ''
 }
+
+export function shiftReportDay(day, offset) {
+  return new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10)
+}
+
+// Use the same half-open interval as timed custom reports.
+export function dailyReportWindow(day, now=new Date()) {
+  const wib=new Date(now.getTime()+7*3600000).toISOString()
+  const today=wib.slice(0,10)
+  const error=customDateError(day,day,today)
+  if(error)throw Error(error)
+  const current=day===today
+  const endTime=current?wib.slice(11,16):'00:00'
+  if(current && endTime==='00:00')throw Error('No completed minute yet')
+  return {start:day,end:current?today:shiftReportDay(day,1),startTime:'00:00',endTime}
+}

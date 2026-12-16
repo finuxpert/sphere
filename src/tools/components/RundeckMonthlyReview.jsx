@@ -1,5 +1,5 @@
 import React from 'react'
-import { monthOptions, weekOptions, customTimeError } from './rundeckMonthlyPeriod.js'
+import { monthOptions, weekOptions, dailyReportWindow, shiftReportDay, customTimeError } from './rundeckMonthlyPeriod.js'
 import { fmt, pct, wpCoreEq, id, hostsFor, pressureHostsFor, when, relatedMonthlyErrorCodes } from './rundeckMonthlyEvidence.js'
 import { buildMonthlyReportArtifact } from './rundeckMonthlyExport.js'
 import MonthlyManagementDashboard from './RundeckMonthlyManagement.jsx'
@@ -38,18 +38,22 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
   const [customEndTime,setCustomEndTime]=React.useState('23:59')
   const [draftStartTime,setDraftStartTime]=React.useState('00:00')
   const [draftEndTime,setDraftEndTime]=React.useState('23:59')
-  const startTime=reportMode==='custom'?customStartTime:null
-  const endTime=reportMode==='custom'?customEndTime:null
-  const month=reportMode==='week'?weekStart.slice(0,7):reportMode==='custom'?customStart.slice(0,7):selectedMonth
+  const [daily,setDaily]=React.useState(()=>dailyReportWindow(shiftReportDay(TODAY_WIB,-1)))
+  const isDaily=reportMode==='day'
+  const pendingCustom=reportMode==='custom' && (draftStart!==customStart || draftEnd!==customEnd ||
+    draftStartTime!==customStartTime || draftEndTime!==customEndTime)
+  const startTime=isDaily?daily.startTime:reportMode==='custom'?customStartTime:null
+  const endTime=isDaily?daily.endTime:reportMode==='custom'?customEndTime:null
+  const month=isDaily?daily.start.slice(0,7):reportMode==='week'?weekStart.slice(0,7):reportMode==='custom'?customStart.slice(0,7):selectedMonth
   const requestedWeek=reportMode==='week'?weekStart:null
-  const requestedStart=reportMode==='custom'?customStart:null
-  const requestedEnd=reportMode==='custom'?customEnd:null
+  const requestedStart=isDaily?daily.start:reportMode==='custom'?customStart:null
+  const requestedEnd=isDaily?daily.end:reportMode==='custom'?customEnd:null
   // Include both ends and the calendar timezone in downloaded report filenames.
   // A weekly report is Monday through Sunday in WIB, even across month boundaries.
   const weeklyEnd=requestedWeek
     ?new Date(Date.parse(requestedWeek+'T00:00:00Z')+6*86400000).toISOString().slice(0,10)
     :null
-  const exportStem=requestedStart
+  const exportStem=isDaily?'SPHERE-Daily-SAP-Performance-Report-'+requestedStart+'-until-'+endTime.replace(':','')+'-WIB':requestedStart
     ?'SPHERE-Custom-SAP-Performance-Report-'+requestedStart+'-'+startTime.replace(':','')+'-to-'+requestedEnd+'-'+endTime.replace(':','')+'-WIB'
     :requestedWeek
       ?'SPHERE-Weekly-SAP-Performance-Report-'+requestedWeek+'-to-'+weeklyEnd+'-WIB'
@@ -58,7 +62,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     ...(requestedWeek?{week_start:requestedWeek}:{}),
     ...(requestedStart?{start_date:requestedStart,end_date:requestedEnd,start_time:startTime,end_time:endTime}:{})}),
     [month,requestedWeek,requestedStart,requestedEnd,startTime,endTime])
-  const matchesScope=React.useCallback(payload=>payload?.month===month && payload?.period===reportMode &&
+  const matchesScope=React.useCallback(payload=>payload?.month===month && payload?.period===(reportMode==='day'?'custom':reportMode) &&
     (requestedWeek?payload.week_start===requestedWeek:!payload.week_start) &&
     (requestedStart?payload.start_date===requestedStart&&payload.end_date===requestedEnd&&payload.start_time===startTime&&payload.end_time===endTime:
       !payload.start_date&&!payload.end_date),
@@ -243,6 +247,10 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     return ()=>{controller.abort();if(retryTimer!==null)window.clearTimeout(retryTimer)}
   },[month,requestedWeek,requestedStart,requestedEnd,startTime,endTime,kind,health,pressureFilter,signalFilter,appliedSearch,page,fullEvaluationReady,hostPreviewError,matchesScope,evaluationRetry])
   const changePeriod=(mode,value)=>{
+    if(mode==='day'){
+      try {setDaily(dailyReportWindow(value || daily.start))}
+      catch(failure){setPdfError(failure.message);return}
+    }
     pdfGenerationRef.current += 1
     if(mode==='month')setMonth(value)
     if(mode==='week')setWeekStart(value)
@@ -298,7 +306,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
         if(!storageResponse.ok)throw Error('Reporting period storage evidence unavailable (HTTP '+storageResponse.status+')')
         const monthlyStorage=await storageResponse.json()
         if(monthlyStorage.month!==month || !matchesScope(monthlyStorage) || !Array.isArray(monthlyStorage.items))throw Error('Storage evidence is not from selected reporting period')
-        exportData={...reportData,monthly_storage:monthlyStorage}
+        exportData={...reportData,dailyReport:isDaily,monthly_storage:monthlyStorage}
       }
       // Load the large technical PDF exporter only when that export is requested.
       // Keep summary/report navigation free from this extra initial JS payload.
@@ -311,12 +319,12 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
       setPdfUrl(url)
     }catch(failure){if(generation===pdfGenerationRef.current)setPdfError(failure.message||'PDF could not be generated')}
     finally{pdfInFlightRef.current=false;setPdfBusy(false)}
-  },[data,loading,pdfBusy,month,requestedWeek,requestedStart,requestedEnd,startTime,endTime,reportParams,matchesScope])
+  },[data,loading,pdfBusy,isDaily,month,requestedWeek,requestedStart,requestedEnd,startTime,endTime,reportParams,matchesScope])
   return <section className="sphereMonthlyReview is-v2 is-single-page container-fluid px-0" aria-label="SAP Performance Report and Job Impact">
     <RundeckMonthlyReportHeader
       showTitle={showTitle} month={month} requestedWeek={requestedWeek}
       requestedStart={requestedStart} requestedEnd={requestedEnd}
-      reportMode={reportMode} weekStart={weekStart} selectedMonth={selectedMonth}
+      pendingCustom={pendingCustom} reportMode={reportMode} weekStart={weekStart} selectedMonth={selectedMonth}
       draftStart={draftStart} draftEnd={draftEnd} startTime={startTime} endTime={endTime}
       draftStartTime={draftStartTime} draftEndTime={draftEndTime} setDraftStartTime={setDraftStartTime} setDraftEndTime={setDraftEndTime}
       setDraftStart={setDraftStart} setDraftEnd={setDraftEnd}
@@ -348,7 +356,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
     </div>}
     {(completedData || preview)&&<>
       <MonthlyManagementDashboard month={month} weekStart={requestedWeek} customStart={requestedStart} customEnd={requestedEnd} startTime={startTime} endTime={endTime} full={completedData} preview={preview} storage={storage} storageError={storageError} loading={loading} evaluationError={error}/>
-      {evidenceOpen && <RundeckWorkspaceDrawer title={reportMode==='custom'?'Custom Evidence':reportMode==='week'?'Weekly Evidence':'Monthly Evidence'} subtitle={(requestedStart?requestedStart+' '+startTime+' to '+requestedEnd+' '+endTime:requestedWeek||month)+' · Jobs, programs, resource pressure and ABAP traces'} size="wide" onClose={()=>setEvidenceOpen(false)}>
+      {evidenceOpen && <RundeckWorkspaceDrawer title={isDaily?'Daily Evidence':reportMode==='custom'?'Custom Evidence':reportMode==='week'?'Weekly Evidence':'Monthly Evidence'} subtitle={(requestedStart?requestedStart+' '+startTime+' to '+requestedEnd+' '+endTime:requestedWeek||month)+' · Jobs, programs, resource pressure and ABAP traces'} size="wide" onClose={()=>setEvidenceOpen(false)}>
       <div className="sphereMonthlyReview is-v2 is-evidence-modal">
       {reportMode==='month' && <div className="sphereMonthlyTechnicalAction"><button type="button" disabled={pdfBusy || !completedData || staleSnapshot}
         onClick={()=>previewPdf('technical')}>Generate Technical PDF</button></div>}
@@ -422,7 +430,7 @@ export default function RundeckMonthlyReview({ showTitle = true }) {
         <PressureObservations metric="cpu" pressure={evidence}/>
         <PressureObservations metric="ram" pressure={evidence}/>
         <PressureRows label="Jobs & Programs During Resource Pressure" evidence={evidence} metric={pressureMetric} onMetricChange={setPressureMetric}/>
-        <MonthlyErrorAnalysis key={requestedWeek||month} evidence={errors}/>
+        <MonthlyErrorAnalysis key={requestedStart?[requestedStart,startTime,requestedEnd,endTime].join('/'):requestedWeek||month} evidence={errors}/>
       </div></section></div> : <div className="sphereMonthlyState" role="status">Loading verified evidence…</div>}
       </div>
       </RundeckWorkspaceDrawer>}

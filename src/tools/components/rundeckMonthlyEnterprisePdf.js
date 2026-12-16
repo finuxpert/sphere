@@ -105,7 +105,7 @@ export function monthlyEnterpriseReportModel(month,data) {
   })
   const windowStart=customStart||weekStart
   const [year,mon]=month.split('-').map(Number)
-  const days=customStart
+  const days=data.dailyReport?1:customStart
     ? Math.round((Date.parse(customEnd+'T00:00:00Z')-Date.parse(customStart+'T00:00:00Z'))/86400000)+1
     :weekStart?7:new Date(Date.UTC(year,mon,0)).getUTCDate()
   const dates=Array.from({length:days},(_,i)=>windowStart
@@ -172,7 +172,7 @@ export function monthlyEnterpriseReportModel(month,data) {
     }))
     : null
   return {
-    month,weekStart,customStart,customEnd,period,dates,quality,summary,pressure,candidates,hosts,daily,days,series,
+    dailyReport:data.dailyReport,month,weekStart,customStart,customEnd,period,dates,quality,summary,pressure,candidates,hosts,daily,days,series,
     timeSeries,timeStart,timeEnd,timeIntervalMs,
     observedDays,storage:data.monthly_storage.items,snapshot:data.snapshot||null,
     cpuPeak:maximum('cpu'),ramPeak:maximum('ram'),
@@ -282,7 +282,7 @@ export async function buildManagementMonthlyPdf({month,data,returnInstance=false
     const scale=Math.min((isSlide?115:138)/dimensions.width,(isSlide?25:32)/dimensions.height)
     pdf.addImage(logoBytes,'PNG',M,isSlide?9:14,dimensions.width*scale,dimensions.height*scale)
   }
-  const reportTitle=m.customStart?'SAP Custom Performance Report':
+  const reportTitle=m.dailyReport?'SAP Daily Performance Report':m.customStart?'SAP Custom Performance Report':
     m.weekStart?'SAP Weekly Performance Report':'SAP Monthly Performance Report'
   const readableDate=date=>new Intl.DateTimeFormat('en-GB',{
     timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',
@@ -318,7 +318,7 @@ export async function buildManagementMonthlyPdf({month,data,returnInstance=false
         reportPeakEvidenceWib(best.at),isSlide?8.1:8.6,'bold','ink','right')
     }
     const px=x+(isSlide?34:43),py=panelY+(isSlide?31:49),pw=panelW-(isSlide?54:68),ph=isSlide?54:90
-    const xFor=day=>px+(day-1)*pw/Math.max(1,m.days-1)
+    const xFor=day=>m.days===1?px+pw/2:px+(day-1)*pw/Math.max(1,m.days-1)
     const timeBased=Array.isArray(m.timeSeries)
     const xForTime=at=>px+(at-m.timeStart)*pw/(m.timeEnd-m.timeStart)
     const yFor=n=>py+ph*Math.max(0,Math.min(100,n))/100
