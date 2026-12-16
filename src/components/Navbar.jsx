@@ -34,9 +34,13 @@ function navigateWorkspace(event, href, slug) {
 export default function Navbar() {
   const [route, setRoute] = React.useState(getCurrentHashRoute)
   const [themeMode, setThemeMode] = React.useState(() => {
-    try { return window.localStorage.getItem('sphere.theme') || 'dark' } catch { return 'dark' }
+    try {
+      const saved = window.localStorage.getItem('sphere.theme')
+      // Keep the visible theme once when migrating a legacy System preference.
+      if (saved === 'system') return window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark'
+      return saved === 'light' ? 'light' : 'dark'
+    } catch { return 'dark' }
   })
-  const [resolvedTheme, setResolvedTheme] = React.useState('dark')
 
   React.useEffect(() => {
     const onHash = () => setRoute(getCurrentHashRoute())
@@ -44,19 +48,11 @@ export default function Navbar() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  React.useEffect(() => {
-    const media = window.matchMedia?.('(prefers-color-scheme: light)')
-    const apply = () => {
-      const resolved = themeMode === 'system' ? (media?.matches ? 'light' : 'dark') : themeMode
-      setResolvedTheme(resolved)
-      document.documentElement.dataset.theme = resolved
-      document.documentElement.dataset.themeMode = themeMode
-      document.documentElement.style.colorScheme = resolved
-    }
-    apply()
-    media?.addEventListener?.('change', apply)
+  React.useLayoutEffect(() => {
+    document.documentElement.dataset.theme = themeMode
+    document.documentElement.dataset.themeMode = themeMode
+    document.documentElement.style.colorScheme = themeMode
     try { window.localStorage.setItem('sphere.theme', themeMode) } catch {/* preference storage is best effort */}
-    return () => media?.removeEventListener?.('change', apply)
   }, [themeMode])
 
   const isActive = React.useCallback(
@@ -69,7 +65,7 @@ export default function Navbar() {
       <header className="navbar sphereNav px-2">
         <div className="navInner sphereNavInner container-fluid d-flex align-items-center gap-2">
           <a className="brand sphereBrand" href="#/tool/logs" aria-label={`${APP_NAME} ${APP_DISPLAY_VERSION} LOG analysis`}>
-            <SphereLogo theme={resolvedTheme} />
+            <SphereLogo theme={themeMode} />
             <span className="brandText" title={APP_TAGLINE + ' · ' + APP_BUILD_LABEL} />
           </a>
 
@@ -95,14 +91,9 @@ export default function Navbar() {
 
           <label className="sphereThemeControl" title="Display theme">
             <span>Theme</span>
-            <select className="form-select form-select-sm" aria-label="Display theme" value={themeMode} onChange={(event) => {
-              const next = event.target.value
-              try { window.localStorage.setItem('sphere.theme', next) } catch {/* preference storage is best effort */}
-              setThemeMode(next)
-            }}>
+            <select className="form-select form-select-sm" aria-label="Display theme" value={themeMode} onChange={event => setThemeMode(event.target.value === 'light' ? 'light' : 'dark')}>
               <option value="dark">Dark</option>
               <option value="light">Light</option>
-              <option value="system">System</option>
             </select>
           </label>
           <span className="mobileVersionBadge" aria-label={`Version ${APP_VERSION}`} title={APP_BUILD_LABEL}>v{APP_VERSION}</span>
