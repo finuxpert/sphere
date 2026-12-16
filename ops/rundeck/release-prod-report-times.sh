@@ -88,6 +88,7 @@ finish() {
   exit "$rc"
 }
 trap finish EXIT
+trap "exit 130" INT TERM HUP
 
 echo "=== PROD REPORT TIMES PREFLIGHT ==="
 echo "SOURCE_SHA=$SHA ACTIVE_BEFORE=$PREVIOUS SCOPE=REPORT_TIMES_AND_METADATA"
@@ -108,10 +109,15 @@ echo 'OFFLINE_QA=PASS'
 
 echo '=== STAGE ISOLATED API RELEASE ==='
 cp -a -- "$PREVIOUS" "$RELEASE"
+test ! -L "$RELEASE/backend" && test -d "$RELEASE/backend" || exit 2
 CREATED=1
 # Patch only matching contexts in the active runtime, retaining unrelated local hotfixes.
-git diff "$BASE_SHA" "$SHA" -- "${MODULES[@]}" > "$TMP/times.patch"
+git diff --no-color --no-ext-diff "$BASE_SHA" "$SHA" -- "${MODULES[@]}" > "$TMP/times.patch"
 (cd "$RELEASE" && git apply --check "$TMP/times.patch" && git apply "$TMP/times.patch")
+for m in "${MODULES[@]}"; do
+  chmod --reference="$PREVIOUS/$m" "$RELEASE/$m"
+  chown --reference="$PREVIOUS/$m" "$RELEASE/$m"
+done
 TOKEN=backend/rundeck_token_lifecycle.py
 [[ ! -e "$RELEASE/$TOKEN" && ! -L "$RELEASE/$TOKEN" ]] || { echo "BLOCKED: token module already exists"; exit 2; }
 install -m 0644 "$SOURCE/$TOKEN" "$RELEASE/$TOKEN"
