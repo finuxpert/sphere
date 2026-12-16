@@ -127,3 +127,11 @@ export function dailyReportWindow(day, now=new Date()) {
   if(current && endTime==='00:00')throw Error('No completed minute yet')
   return {start:day,end:current?today:shiftReportDay(day,1),startTime:'00:00',endTime}
 }
+
+export function customEndWib(day, time, now=new Date()) {
+  const local=new Date(now.getTime()+7*3600000).toISOString()
+  const today=local.slice(0,10)
+  const minute=local.slice(11,16)
+  if(day===undefined)return {day:today,time:minute}
+  return {day,time:day===today && (!time || time>minute)?minute:time}
+}
