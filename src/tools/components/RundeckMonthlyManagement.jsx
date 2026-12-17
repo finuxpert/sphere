@@ -6,6 +6,7 @@ import { customDayCount, monthlyReportPeriod, reportPeakEvidenceWib } from './ru
 import { monthlyRankMetricValue, monthlyTrendIntervalLabel, monthlyReviewBasis } from './rundeckMonthlyPresentation.js'
 import { fmt, pct, wpCoreEq, id, hostLabel, hostsFor, when, monthlySize, MONTHLY_STORAGE_ROWS, MONTHLY_STORAGE_REASON, monthlyStorageNote, savedPeriodPeak } from './rundeckMonthlyEvidence.js'
 import { monthlyEnterpriseReportModel } from './rundeckMonthlyEnterprisePdf.js'
+import { weeklyChartCoverage } from './rundeckWeeklyCoverage.js'
 
 const CHART_COLORS = ['#3dd6dc', '#839af4', '#af90e7', '#e7a364', '#7ac59c']
 const loadTimeHostTrend=()=>import('./RundeckMonthlyTimeHostTrend.jsx')
@@ -146,10 +147,12 @@ export default function MonthlyManagementDashboard({month,weekStart=null,customS
           ? <React.Suspense fallback={null}>
               <TimeHostTrend rows={pressure.trend_hosts} bucketMinutes={pressure.trend_bucket_minutes}
                 month={month} weekStart={weekStart} customStart={customStart} customEnd={customEnd} metric={metric}
+                coverage={weekStart && data?.week_start===weekStart ? weeklyChartCoverage({rows:pressure.trend_hosts,bucketMinutes:pressure.trend_bucket_minutes,metric,period:reportWindow,asOf:data?.snapshot?.generated_at}) : null}
                 threshold={pressure.thresholds?.[metric+'_warning_pct']}/>
             </React.Suspense>
           : <HostTrend rows={pressure.daily_hosts||[]} month={month} weekStart={weekStart} customStart={customStart} customEnd={customEnd} metric={metric}
               fitObserved={false} threshold={pressure.thresholds?.[metric+'_warning_pct']}/>}
+        {weekStart&&!Array.isArray(pressure.trend_hosts)&&<small className="sphereMonthlyObservedNote">Hourly chart coverage unavailable; daily evidence only.</small>}
       </section>)}
     </div>
     <div className="sphereMonthlyManagerPair">

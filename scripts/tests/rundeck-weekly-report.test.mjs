@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildManagementMonthlyPdf, monthlyEnterpriseReportModel } from '../../src/tools/components/rundeckMonthlyEnterprisePdf.js'
+import { weeklyChartCoverage } from '../../src/tools/components/rundeckWeeklyCoverage.js'
 
 const weekStart='2026-10-26'
 const month='2026-10'
@@ -132,4 +133,41 @@ test('weekly window ends before 2 Nov and accepts 1 Nov evidence',()=>{
   assert.equal(model.period.exclusiveEndUtc,'2026-11-01T17:00:00.000Z')
   assert.equal(model.storage[0].category,'File System OS')
   assert.equal(model.observedDays,3)
+})
+
+test('weekly chart coverage counts unique elapsed buckets, excludes missing values and never treats future as a gap',()=>{
+  const period={startUtc:'2026-12-06T17:00:00Z',exclusiveEndUtc:'2026-12-13T17:00:00Z'}
+  const at=i=>new Date(Date.parse(period.startUtc)+i*3600000).toISOString()
+  const rows=[{host:'APP1',bucket_start:at(0),peak_cpu_pct:0},
+    {host:'APP2',bucket_start:at(0),peak_cpu_pct:5},
+    {host:'APP1',bucket_start:at(1),peak_cpu_pct:null},
+    {host:'AOPH3PAPPDC',bucket_start:at(3),peak_cpu_pct:12},
+    {host:'UNKNOWN',bucket_start:at(2),peak_cpu_pct:9},
+    {host:'APP1',bucket_start:at(6),peak_cpu_pct:80}]
+  const c=weeklyChartCoverage({rows,bucketMinutes:60,metric:'cpu',period,now:Date.parse(at(5))+1800000})
+  assert.equal(c.expected,5)
+  assert.equal(c.observed,2)
+  assert.equal(c.pct,40)
+  assert.equal(c.missingHours,3)
+  assert.deepEqual(c.gaps,[{from:Date.parse(at(1)),to:Date.parse(at(3))},{from:Date.parse(at(4)),to:Date.parse(at(5))}])
+  assert.equal(weeklyChartCoverage({rows,bucketMinutes:60,metric:'cpu',period,asOf:at(2),now:Date.parse(at(5))}).expected,2)
+  assert.equal(weeklyChartCoverage({rows:undefined,bucketMinutes:60,metric:'cpu',period,now:Date.parse(at(5))}),null)
+})
+test('weekly PDF adds scoped bucket coverage notes without altering peaks or slide size',async()=>{
+  const data={...example,monthly_pressure:{...example.monthly_pressure,trend_bucket_minutes:60,trend_hosts:[
+    {host:'APP1',bucket_start:'2026-10-25T17:00:00Z',peak_cpu_pct:0,peak_ram_pct:50},
+    {host:'APP2',bucket_start:'2026-10-25T17:00:00Z',peak_cpu_pct:9,peak_ram_pct:40},
+    {host:'APP1',bucket_start:'2026-10-25T18:00:00Z',peak_cpu_pct:4,peak_ram_pct:null}
+  ]}}
+  const m=monthlyEnterpriseReportModel(month,data)
+  assert.equal(m.chartCoverage.cpu.expected,168)
+  assert.equal(m.chartCoverage.cpu.observed,2)
+  assert.equal(m.chartCoverage.ram.observed,1)
+  assert.equal(m.cpuPeak.value,95)
+  const pdf=await buildManagementMonthlyPdf({month,data,returnInstance:true})
+  assert.equal(pdf.internal.getNumberOfPages(),1)
+  const stream=pdf.internal.pages[1].join('\n')
+  assert.ok(stream.includes('Chart coverage 1.2%'))
+  assert.ok(stream.includes('166h without readings'))
+  assert.ok(stream.includes('not downtime'))
 })

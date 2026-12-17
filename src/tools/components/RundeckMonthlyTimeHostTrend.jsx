@@ -1,10 +1,11 @@
 import React from 'react'
 import { monthlyReportPeriod } from './rundeckMonthlyPeriod.js'
 import { hostLabel, when, pct } from './rundeckMonthlyEvidence.js'
+import { weeklyCoverageLabel, weeklyGapHours, weeklyGapLabel } from './rundeckWeeklyCoverage.js'
 
 const CHART_COLORS = ['#3dd6dc', '#839af4', '#af90e7', '#e7a364', '#7ac59c']
 
-export default function TimeHostTrend({rows=[],bucketMinutes,month,weekStart=null,customStart=null,customEnd=null,startTime=null,endTime=null,metric,threshold=null}) {
+export default function TimeHostTrend({rows=[],bucketMinutes,month,weekStart=null,customStart=null,customEnd=null,startTime=null,endTime=null,metric,threshold=null,coverage=null}) {
   const window=monthlyReportPeriod(month,{weekStart,customStart,customEnd,startTime,endTime})
   const from=Date.parse(window.startUtc), to=Date.parse(window.exclusiveEndUtc)
   const intervalMs=Number(bucketMinutes)*60000
@@ -36,6 +37,9 @@ export default function TimeHostTrend({rows=[],bucketMinutes,month,weekStart=nul
   return <div className="sphereMonthlyTrend" role="group" aria-label={metric.toUpperCase()+' time-of-day APP peak trend'}>
     <svg viewBox={'0 0 '+width+' 164'} preserveAspectRatio="xMidYMid meet" role="img"
       aria-label={'Saved time-bucket APP '+metric.toUpperCase()+' peaks in WIB; missing buckets are not zero'}>
+      {coverage?.gaps.map(gap=><rect key={gap.from} x={xFor(gap.from)} y={top} width={xFor(gap.to)-xFor(gap.from)} height={plotH} fill="#d8a452" fillOpacity=".16">
+        <title>{weeklyGapLabel(gap)} · no retained APP readings</title>
+      </rect>)}
       {[0,25,50,75,100].map(level=><g key={level}>
         <line x1={left} x2={left+plotW} y1={yFor(level)} y2={yFor(level)}
           stroke="currentColor" strokeOpacity=".11" strokeDasharray="3 4"/>
@@ -71,6 +75,9 @@ export default function TimeHostTrend({rows=[],bucketMinutes,month,weekStart=nul
     <div className="sphereMonthlyTrendLegend">
       {names.map((name,i)=><span key={name}><i style={{background:CHART_COLORS[i]}}/>{name}</span>)}
     </div>
+    {weekStart&&<small className="sphereMonthlyObservedNote" title={coverage?.gaps.map(weeklyGapLabel).join('\n')||undefined}>
+      {weeklyCoverageLabel(coverage)}{coverage?.missing>0?' · '+weeklyGapHours(coverage)+' · shaded gaps are not SAP downtime.':''}
+    </small>}
     <small>{bucketMinutes>=1440?'Daily':bucketMinutes>=60?bucketMinutes/60+'-hour':bucketMinutes+'-minute'} APP peaks (WIB). Gaps indicate buckets without samples, not zero utilization.</small>
   </div>
 }
